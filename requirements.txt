@@ -1,0 +1,11 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+jinja2>=3.1.5,<4
+python-multipart>=0.0.20
+openpyxl>=3.1.5,<4
+pypdf>=6,<7
+pydantic>=2,<3
+# Optional: PDF fallback when Chrome/Edge is not installed
+playwright>=1.49.1
+# Optional: AI narrative drafting
+anthropic>=0.45.0

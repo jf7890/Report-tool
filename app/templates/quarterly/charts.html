@@ -1,0 +1,21 @@
+<div class="analysis-charts">
+  <section class="chart-card ticket-types"><h3>Ticket types</h3>
+    <svg class="pie-chart" viewBox="0 0 240 220" role="img" aria-label="Ticket types: {% for p in chart.segments %}{{ p.name }} {{ p.count }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      <defs><pattern id="texture-2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M 0 0 V 7" stroke="currentColor" stroke-width="1"/></pattern><pattern id="texture-3" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(135)"><path d="M 0 0 V 7" stroke="currentColor" stroke-width="1"/></pattern></defs>
+      {% for p in chart.segments %}{% if p.count > 0 %}<g class="pie-segment" tabindex="0" aria-label="{{ p.name }}: {{ p.count }} tickets, {{ p.share }}"><title>{{ p.name }}: {{ p.count }} tickets ({{ p.share }})</title><path class="slice series-{{ p.slot }}" d="{{ p.path }}"/>{% if p.slot > 1 %}<path class="texture" fill="url(#texture-{{ p.slot }})" d="{{ p.path }}"/>{% endif %}<text class="slice-label" x="{{ p.label_x }}" y="{{ p.label_y }}" text-anchor="middle">{{ p.name }}</text><g class="pie-tooltip"><rect x="20" y="92" width="200" height="35" rx="5"/><text x="120" y="114" text-anchor="middle">{{ p.name }} · {{ p.count }} · {{ p.share }}</text></g></g>{% endif %}{% endfor %}
+    </svg>
+    <ul class="chart-legend">{% for p in chart.segments %}<li><i class="series-{{ p.slot }}"></i><span>{{ p.name }}</span><strong>{{ p.count }}</strong><span>{{ p.share }}</span></li>{% endfor %}</ul>
+    <div class="chart-total"><span>Total tickets</span><strong>{{ chart.total }}</strong></div>
+  </section>
+  <section class="chart-card weekly-chart"><h3>Ticket per week</h3><p class="chart-note">{{ chart_period_note or 'Created date · ISO weeks' }}</p>
+    <svg viewBox="0 0 500 250" role="img" aria-label="Weekly ticket counts">
+      {% for t in chart.ticks %}<line class="chart-gridline" x1="42" x2="452" y1="{{ t.y }}" y2="{{ t.y }}"/><text class="axis-label" x="30" y="{{ t.y + 4 }}" text-anchor="end">{{ t.count }}</text>{% endfor %}
+      <polyline class="ticket-line" points="{{ chart.points }}"/>
+      {% for w in chart.weeks %}<circle class="ticket-dot" cx="{{ w.x }}" cy="{{ w.y }}" r="4"/><text class="axis-label" x="{{ w.x }}" y="230" text-anchor="middle">{{ w.week[1:] if w.week.startswith('W') else w.week }}</text>{% endfor %}
+      {% for w in chart.weeks %}<g class="week-hit" tabindex="0" aria-label="{{ w.week }}, {{ w.dates }}: {{ w.count }} tickets"><title>{{ w.week }} · {{ w.dates }}: {{ w.count }} tickets</title><rect class="hit-area" x="{{ w.x - 15 }}" y="35" width="30" height="180"/><g class="week-hover"><line class="crosshair" x1="{{ w.x }}" x2="{{ w.x }}" y1="36" y2="208"/><rect class="tooltip-box" x="100" y="3" width="300" height="28" rx="5"/><text class="tooltip-text" x="250" y="22" text-anchor="middle">{{ w.count }} tickets · {{ w.week }} · {{ w.dates }}</text></g></g>{% endfor %}
+      {% if chart.weeks %}<text class="end-value" x="{{ chart.weeks[-1].x + 12 }}" y="{{ chart.weeks[-1].y + 4 }}">{{ chart.weeks[-1].count }}</text>{% endif %}
+    </svg>
+    <p class="chart-note">Boundary weeks include only dates within this quarter.</p>
+  </section>
+</div>
+<details class="chart-table"><summary>View chart data</summary><table><thead><tr><th>ISO week</th><th>Dates in quarter</th><th>Tickets</th></tr></thead><tbody>{% for w in chart.weeks %}<tr><td>{{ w.week }}</td><td>{{ w.dates }}</td><td>{{ w.count }}</td></tr>{% endfor %}</tbody></table></details>

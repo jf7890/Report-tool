@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+{% block title %}Quarterly Report — {{ state.editable.period_label or 'Mới' }}{% endblock %}
+{% block content %}
+
+<div class="editor-head">
+  <div>
+    <h1>Quarterly Performance &amp; Development Report</h1>
+    <div class="sub">Điền số liệu quý thủ công hoặc import từ file Excel báo cáo quý / nhiều file <code>weekly-ticketlist</code>, sau đó Preview và xuất PDF.</div>
+  </div>
+  <div class="btns">
+    <button type="button" class="btn ghost" onclick="doPreview()">Xem trước PDF</button>
+    <button type="button" class="btn gold" onclick="doSave()">Lưu &amp; Xuất PDF</button>
+  </div>
+</div>
+
+<!-- Excel Import Banner -->
+<div class="import-box">
+  <div class="info">
+    <strong>Import số liệu quý từ Excel (.xlsx)</strong>
+    <span>Hỗ trợ cả <b>file quý 2 sheet</b> (như <code>third_quarter_2026.xlsx</code>: TicketExport + Project) và <b>nhiều file weekly-ticketlist</b> cùng lúc.</span>
+  </div>
+  <div class="controls">
+    <input type="file" id="q-workbook-file" accept=".xlsx,.xlsm" style="display:none" onchange="importWorkbook(this)">
+    <button type="button" class="btn small" onclick="document.getElementById('q-workbook-file').click()">Import Workbook quý (1-2 sheet)</button>
+    <input type="file" id="q-weekly-files" accept=".xlsx,.xlsm" multiple style="display:none" onchange="importWeeklyFiles(this)">
+    <button type="button" class="btn ghost small" onclick="document.getElementById('q-weekly-files').click()">Import nhiều file tuần</button>
+  </div>
+</div>
+
+<!-- Overview & Metrics -->
+<div class="panel">
+  <h2>1. Thông tin chung &amp; Chỉ số quý</h2>
+  <div class="row">
+    <div class="field"><label for="author">Technician / Author</label><input type="text" id="author" value="{{ state.editable.author }}"></div>
+    <div class="field"><label for="role">Position / Role</label><input type="text" id="role" value="{{ state.editable.role }}"></div>
+    <div class="field"><label for="period_label">Period label</label><input type="text" id="period_label" value="{{ state.editable.period_label }}" placeholder="Q3 2026 | July–September"></div>
+    <div class="field"><label for="analysis_subtitle">Subtitle (Analysis)</label><input type="text" id="analysis_subtitle" value="{{ state.editable.analysis_subtitle or '' }}" placeholder="Tự tách từ Period label nếu để trống"></div>
+  </div>
+
+  <div class="row mt-2">
+    <div class="field sm"><label for="m_nonproject">Support &amp; Op tickets</label><input type="number" min="0" id="m_nonproject" value="{{ state.source.metrics.nonproject }}" oninput="syncTotal()"></div>
+    <div class="field sm"><label for="m_project_tickets">Project tickets</label><input type="number" min="0" id="m_project_tickets" value="{{ state.source.metrics.project_tickets }}" oninput="syncTotal()"></div>
+    <div class="field sm"><label for="m_total">Tổng tickets</label><input type="number" min="0" id="m_total" value="{{ state.source.metrics.total }}"></div>
+    <div class="field sm"><label for="k_support">Loại Support</label><input type="number" min="0" id="k_support" value="{{ state.source.kinds.Support }}"></div>
+    <div class="field sm"><label for="k_onsite">Loại Onsite</label><input type="number" min="0" id="k_onsite" value="{{ state.source.kinds.Onsite }}"></div>
+    <div class="field sm"><label for="k_update">Loại Update</label><input type="number" min="0" id="k_update" value="{{ state.source.kinds.Update }}"></div>
+  </div>
+  <div class="row mt-2">
+    <div class="field sm"><label for="m_closed">Closed</label><input type="number" min="0" id="m_closed" value="{{ state.source.metrics.closed }}"></div>
+    <div class="field sm"><label for="m_pending">Pending</label><input type="number" min="0" id="m_pending" value="{{ state.source.metrics.pending }}"></div>
+    <div class="field sm"><label for="m_logged_hours">Logged hours</label><input type="number" step="0.1" min="0" id="m_logged_hours" value="{{ state.source.metrics.logged_hours }}"></div>
+    <div class="field sm"><label for="m_support_hours">Support hours</label><input type="number" step="0.1" min="0" id="m_support_hours" value="{{ state.source.metrics.support_hours }}"></div>
+    <div class="field sm"><label for="m_project_hours">Project hours</label><input type="number" step="0.1" min="0" id="m_project_hours" value="{{ state.source.metrics.project_hours }}"></div>
+  </div>
+
+  <div class="row mt-3">
+    <div class="field"><label for="support_summary">Tóm tắt Support &amp; Operations</label><textarea id="support_summary" rows="2">{{ state.editable.support_summary }}</textarea></div>
+    <div class="field"><label for="project_summary">Tóm tắt chung các dự án hạ tầng</label><textarea id="project_summary" rows="2">{{ state.editable.project_summary }}</textarea></div>
+  </div>
+</div>
+
+<!-- Monthly Breakdown Table -->
+<div class="panel">
+  <h2>
+    2. Bảng số lượng ticket theo tháng (Monthly ticket counts)
+    <span class="right"><button type="button" class="btn ghost small" onclick="addMonthRow()">+ Thêm tháng</button></span>
+  </h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tháng (YYYY-MM)</th>
+          <th class="num">Support</th>
+          <th class="num">Onsite</th>
+          <th class="num">Update</th>
+          <th class="num">Project</th>
+          <th class="num">Total</th>
+          <th style="width:52px"></th>
+        </tr>
+      </thead>
+      <tbody id="month-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Weekly Counts (ISO Weeks Line Chart) -->
+<div class="panel">
+  <h2>
+    3. Số lượng ticket theo tuần ISO (biểu đồ đường)
+    <span class="right"><button type="button" class="btn ghost small" onclick="addWeekRow()">+ Thêm tuần</button></span>
+  </h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:110px">Week</th>
+          <th>Khoảng ngày</th>
+          <th style="width:120px" class="num">Số tickets</th>
+          <th style="width:52px"></th>
+        </tr>
+      </thead>
+      <tbody id="week-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Infrastructure Projects -->
+<div class="panel">
+  <h2>
+    4. Dự án hạ tầng (Infrastructure Projects)
+    <span class="hint"><span id="proj-count">0</span> dự án</span>
+    <span class="right"><button type="button" class="btn small" onclick="addProject()">+ Thêm dự án</button></span>
+  </h2>
+  <div id="projects-wrap"></div>
+</div>
+
+<!-- Reflection & Next Steps -->
+<div class="panel">
+  <h2>5. Reflection &amp; Next steps <span class="hint">mỗi dòng 1 ý cho Skills learned / Areas to improve / Plan for next 3 months</span></h2>
+  <div class="narr-grid">
+    <div class="field"><label for="r_strengths">Skills learned (mỗi dòng 1 mục ✓)</label><textarea id="r_strengths" rows="6">{{ state.editable.reflection.strengths }}</textarea></div>
+    <div class="field"><label for="r_improvements">Areas to improve (mỗi dòng 1 mục !)</label><textarea id="r_improvements" rows="6">{{ state.editable.reflection.improvements }}</textarea></div>
+  </div>
+  <div class="field mt-3"><label for="r_goals">Plan for next 3 months (mỗi dòng 1 mục đánh số)</label><textarea id="r_goals" rows="5">{{ state.editable.reflection.goals }}</textarea></div>
+  <div class="narr-grid mt-3">
+    <div class="field"><label for="r_feedback">Feedback &amp; actions</label><textarea id="r_feedback" rows="3">{{ state.editable.reflection.feedback }}</textarea></div>
+    <div class="field"><label for="r_support_needed">Support requested</label><textarea id="r_support_needed" rows="3">{{ state.editable.reflection.support_needed }}</textarea></div>
+  </div>
+</div>
+
+<!-- Email Draft -->
+<div class="panel">
+  <h2>
+    6. Email gửi báo cáo quý
+    <span class="right"><button type="button" class="btn ghost small" onclick="regenEmail()">Tạo nội dung email tự động</button><button type="button" class="btn ghost small" onclick="copyEmail()">Copy email</button></span>
+  </h2>
+  <div class="field mb-2"><label for="email_subject">Tiêu đề email</label><input type="text" id="email_subject" value="{{ state.editable.email.subject }}"></div>
+  <div class="field"><label for="email_body">Nội dung email</label><textarea id="email_body" rows="8">{{ state.editable.email.body }}</textarea></div>
+</div>
+
+<div class="sticky-bar">
+  <button type="button" class="btn lg" onclick="doPreview()">Xem trước PDF (A4)</button>
+  <button type="button" class="btn gold lg" onclick="doSave()">Lưu &amp; Xuất PDF</button>
+  <a href="/" class="btn ghost">Quay lại Dashboard</a>
+  <span class="spacer"></span>
+  <span class="status-txt" id="save-status"></span>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const INITIAL = {{ state|tojson }};
+let currentStem = INITIAL.stem || '';
+let sourceMeta = INITIAL.source || {};
+let months = (sourceMeta.months || []).map(m => ({ ...m }));
+let weeks = (sourceMeta.weeks || []).map(w => ({ ...w }));
+let projects = ((INITIAL.editable && INITIAL.editable.projects) || []).map(p => ({ ...p }));
+
+function syncTotal() {
+  const np = Number(document.getElementById('m_nonproject').value || 0);
+  const pr = Number(document.getElementById('m_project_tickets').value || 0);
+  document.getElementById('m_total').value = np + pr;
+}
+
+function renderMonths() {
+  const tbody = document.getElementById('month-tbody');
+  tbody.innerHTML = '';
+  months.forEach((m, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" value="${escapeHtml(m.month)}" placeholder="2026-10" oninput="months[${i}].month=this.value"></td>
+      <td><input type="number" min="0" value="${Number(m.support||0)}" style="text-align:right" oninput="months[${i}].support=Number(this.value||0);recalcMonth(${i})"></td>
+      <td><input type="number" min="0" value="${Number(m.onsite||0)}" style="text-align:right" oninput="months[${i}].onsite=Number(this.value||0);recalcMonth(${i})"></td>
+      <td><input type="number" min="0" value="${Number(m.update||0)}" style="text-align:right" oninput="months[${i}].update=Number(this.value||0);recalcMonth(${i})"></td>
+      <td><input type="number" min="0" value="${Number(m.project||0)}" style="text-align:right" oninput="months[${i}].project=Number(this.value||0);recalcMonth(${i})"></td>
+      <td><input type="number" min="0" id="mtot_${i}" value="${Number(m.total||0)}" style="text-align:right;font-weight:700" oninput="months[${i}].total=Number(this.value||0)"></td>
+      <td><button type="button" class="btn danger small" onclick="months.splice(${i},1);renderMonths()">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function recalcMonth(i) {
+  const m = months[i];
+  m.total = Number(m.support||0) + Number(m.onsite||0) + Number(m.update||0) + Number(m.project||0);
+  const el = document.getElementById('mtot_' + i);
+  if (el) el.value = m.total;
+}
+
+function addMonthRow() {
+  months.push({ month: '', support: 0, onsite: 0, update: 0, project: 0, total: 0 });
+  renderMonths();
+}
+
+function renderWeeks() {
+  const tbody = document.getElementById('week-tbody');
+  tbody.innerHTML = '';
+  weeks.forEach((w, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" value="${escapeHtml(w.week)}" placeholder="W40" oninput="weeks[${i}].week=this.value"></td>
+      <td><input type="text" value="${escapeHtml(w.dates)}" placeholder="01 Oct – 04 Oct" oninput="weeks[${i}].dates=this.value"></td>
+      <td><input type="number" min="0" value="${Number(w.count||0)}" style="text-align:right" oninput="weeks[${i}].count=Number(this.value||0)"></td>
+      <td><button type="button" class="btn danger small" onclick="weeks.splice(${i},1);renderWeeks()">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function addWeekRow() {
+  weeks.push({ week: 'W' + (weeks.length + 1), dates: '', count: 0 });
+  renderWeeks();
+}
+
+function renderProjects() {
+  const wrap = document.getElementById('projects-wrap');
+  wrap.innerHTML = '';
+  projects.forEach((p, i) => {
+    const det = document.createElement('details');
+    det.className = 'proj-card';
+    if (i === 0 && projects.length <= 2) det.open = true;
+    const tids = Array.isArray(p.ticket_ids) ? p.ticket_ids.join(', ') : (p.ticket_ids || '');
+    const badgeCls = p.outcome === 'successful' ? 'ok' : (p.outcome === 'unsuccessful' || p.outcome === 'partial' ? 'warn' : '');
+    det.innerHTML = `
+      <summary>
+        <span>${escapeHtml(p.title || 'Dự án mới')} <span class="meta">${escapeHtml(p.customer || '')}</span></span>
+        <span>
+          <span class="pill ${badgeCls}">${escapeHtml(p.outcome || 'unassigned')}</span>
+          <button type="button" class="btn danger small" style="margin-left:8px" onclick="event.preventDefault();projects.splice(${i},1);renderProjects()">Xóa</button>
+        </span>
+      </summary>
+      <div class="body">
+        <div class="row">
+          <div class="field"><label>Tên dự án</label><input type="text" value="${escapeHtml(p.title)}" oninput="projects[${i}].title=this.value"></div>
+          <div class="field"><label>Khách hàng</label><input type="text" value="${escapeHtml(p.customer||'')}" oninput="projects[${i}].customer=this.value"></div>
+          <div class="field"><label>Ticket IDs (phẩy cách)</label><input type="text" value="${escapeHtml(tids)}" oninput="projects[${i}].ticket_ids=this.value.split(',').map(s=>s.trim()).filter(Boolean)"></div>
+        </div>
+        <div class="row">
+          <div class="field sm"><label>Ngày bắt đầu</label><input type="date" value="${escapeHtml(p.start||'')}" oninput="projects[${i}].start=this.value||null"></div>
+          <div class="field sm"><label>Ngày kết thúc</label><input type="date" value="${escapeHtml(p.end||'')}" oninput="projects[${i}].end=this.value||null"></div>
+          <div class="field sm"><label>Loại ngày</label>
+            <select onchange="projects[${i}].date_basis=this.value">
+              <option value="planned" ${p.date_basis==='planned'?'selected':''}>Planned</option>
+              <option value="actual" ${p.date_basis==='actual'?'selected':''}>Actual</option>
+            </select>
+          </div>
+          <div class="field xs"><label>Days</label><input type="number" step="0.5" min="0" value="${Number(p.days||0)}" oninput="projects[${i}].days=Number(this.value||0)"></div>
+          <div class="field xs"><label>Hours</label><input type="number" step="0.5" min="0" value="${Number(p.hours||0)}" oninput="projects[${i}].hours=Number(this.value||0)"></div>
+        </div>
+        <div class="row">
+          <div class="field sm"><label>Kết quả</label>
+            <select onchange="projects[${i}].outcome=this.value">
+              ${[['unassigned','Chưa đánh giá'],['successful','Successful'],['partial','Partially successful'],['unsuccessful','Unsuccessful']].map(([v,l])=>`<option value="${v}" ${p.outcome===v?'selected':''}>${l}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field sm"><label>Vai trò</label>
+            <select onchange="projects[${i}].role=this.value">
+              ${[['unassigned','Chưa rõ'],['lead','Primary On-site Technician'],['co-lead','Co-lead'],['contributor','Contributor']].map(([v,l])=>`<option value="${v}" ${p.role===v?'selected':''}>${l}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field xs"><label>Team size</label><input type="number" min="1" value="${p.team_size ?? ''}" oninput="projects[${i}].team_size=this.value?Number(this.value):null"></div>
+        </div>
+        <div class="field mt-2"><label>Scope</label><textarea rows="2" oninput="projects[${i}].scope=this.value">${escapeHtml(p.scope||'')}</textarea></div>
+        <div class="narr-grid mt-2">
+          <div class="field"><label>My contribution</label><textarea rows="2" oninput="projects[${i}].contribution=this.value">${escapeHtml(p.contribution||'')}</textarea></div>
+          <div class="field"><label>Outcome / evidence</label><textarea rows="2" oninput="projects[${i}].result=this.value">${escapeHtml(p.result||'')}</textarea></div>
+          <div class="field"><label>Challenges</label><textarea rows="2" oninput="projects[${i}].challenges=this.value">${escapeHtml(p.challenges||'')}</textarea></div>
+          <div class="field"><label>Lessons</label><textarea rows="2" oninput="projects[${i}].lessons=this.value">${escapeHtml(p.lessons||'')}</textarea></div>
+        </div>
+        <div class="field mt-2"><label>Feedback</label><textarea rows="2" oninput="projects[${i}].feedback=this.value">${escapeHtml(p.feedback||'')}</textarea></div>
+      </div>`;
+    wrap.appendChild(det);
+  });
+  document.getElementById('proj-count').textContent = projects.length;
+}
+
+function addProject() {
+  projects.push({
+    id: 'proj-' + Date.now(),
+    title: 'New project',
+    customer: '',
+    ticket_ids: [],
+    start: null,
+    end: null,
+    date_basis: 'planned',
+    days: 1,
+    hours: 0,
+    scope: '',
+    outcome: 'unassigned',
+    role: 'unassigned',
+    team_size: null,
+    contribution: '',
+    result: '',
+    challenges: '',
+    lessons: '',
+    feedback: '',
+  });
+  renderProjects();
+}
+
+function collectPayload() {
+  return {
+    stem: currentStem,
+    report_id: INITIAL.report_id || currentStem,
+    schema_version: INITIAL.schema_version || 1,
+    revision: INITIAL.revision || 1,
+    year: sourceMeta.year || 2026,
+    quarter: sourceMeta.quarter || 3,
+    source: {
+      ...sourceMeta,
+      metrics: {
+        ...(sourceMeta.metrics || {}),
+        nonproject: Number(document.getElementById('m_nonproject').value || 0),
+        project_tickets: Number(document.getElementById('m_project_tickets').value || 0),
+        total: Number(document.getElementById('m_total').value || 0),
+        closed: Number(document.getElementById('m_closed').value || 0),
+        pending: Number(document.getElementById('m_pending').value || 0),
+        logged_hours: Number(document.getElementById('m_logged_hours').value || 0),
+        support_hours: Number(document.getElementById('m_support_hours').value || 0),
+        project_hours: Number(document.getElementById('m_project_hours').value || 0),
+      },
+      kinds: {
+        Support: Number(document.getElementById('k_support').value || 0),
+        Onsite: Number(document.getElementById('k_onsite').value || 0),
+        Update: Number(document.getElementById('k_update').value || 0),
+      },
+      months,
+      weeks,
+    },
+    editable: {
+      author: document.getElementById('author').value,
+      role: document.getElementById('role').value,
+      period_label: document.getElementById('period_label').value,
+      analysis_subtitle: document.getElementById('analysis_subtitle').value,
+      overview: (INITIAL.editable && INITIAL.editable.overview) || '',
+      support_summary: document.getElementById('support_summary').value,
+      project_summary: document.getElementById('project_summary').value,
+      projects,
+      reflection: {
+        strengths: document.getElementById('r_strengths').value,
+        improvements: document.getElementById('r_improvements').value,
+        goals: document.getElementById('r_goals').value,
+        feedback: document.getElementById('r_feedback').value,
+        support_needed: document.getElementById('r_support_needed').value,
+      },
+      email: {
+        subject: document.getElementById('email_subject').value,
+        body: document.getElementById('email_body').value,
+      },
+    },
+  };
+}
+
+function applyImportedQuarter(data) {
+  sourceMeta = data.source || {};
+  const m = sourceMeta.metrics || {};
+  const k = sourceMeta.kinds || {};
+  document.getElementById('period_label').value = data.period_label || sourceMeta.period_label || '';
+  document.getElementById('m_nonproject').value = m.nonproject ?? 0;
+  document.getElementById('m_project_tickets').value = m.project_tickets ?? 0;
+  document.getElementById('m_total').value = m.total ?? 0;
+  document.getElementById('k_support').value = k.Support ?? 0;
+  document.getElementById('k_onsite').value = k.Onsite ?? 0;
+  document.getElementById('k_update').value = k.Update ?? 0;
+  document.getElementById('m_closed').value = m.closed ?? 0;
+  document.getElementById('m_pending').value = m.pending ?? 0;
+  document.getElementById('m_logged_hours').value = m.logged_hours ?? 0;
+  document.getElementById('m_support_hours').value = m.support_hours ?? 0;
+  document.getElementById('m_project_hours').value = m.project_hours ?? 0;
+  months = (sourceMeta.months || []).map(x => ({ ...x }));
+  weeks = (sourceMeta.weeks || []).map(x => ({ ...x }));
+  renderMonths();
+  renderWeeks();
+  if (data.editable_projects && data.editable_projects.length) {
+    projects = data.editable_projects;
+    renderProjects();
+  }
+  showToast(`Đã import <b>${data.count} tickets</b> (${escapeHtml(data.period_label || '')}) và ${data.projects_count || 0} dự án!`, 'ok', 6000);
+}
+
+async function importWorkbook(input) {
+  if (!input.files || !input.files[0]) return;
+  const fd = new FormData();
+  fd.append('mode', 'workbook');
+  fd.append('files', input.files[0]);
+  try {
+    const res = await fetch('/quarterly/import-excel', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Import lỗi');
+    applyImportedQuarter(data);
+  } catch (err) {
+    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+  } finally {
+    input.value = '';
+  }
+}
+
+async function importWeeklyFiles(input) {
+  if (!input.files || !input.files.length) return;
+  const fd = new FormData();
+  fd.append('mode', 'weekly');
+  for (const f of input.files) fd.append('files', f);
+  try {
+    const res = await fetch('/quarterly/import-excel', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Import lỗi');
+    applyImportedQuarter(data);
+  } catch (err) {
+    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+  } finally {
+    input.value = '';
+  }
+}
+
+async function regenEmail() {
+  try {
+    const res = await fetch('/quarterly/email-draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload()),
+    });
+    const data = await res.json();
+    document.getElementById('email_subject').value = data.subject || '';
+    document.getElementById('email_body').value = data.body || '';
+    showToast('Đã tạo nội dung email từ dữ liệu hiện tại!', 'ok');
+  } catch (err) {
+    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+async function copyEmail() {
+  const txt = 'Subject: ' + document.getElementById('email_subject').value + '\n\n' + document.getElementById('email_body').value;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('Đã copy email vào clipboard!', 'ok');
+  } catch {
+    showToast('Không thể copy tự động — hãy bôi đen và copy.', 'err');
+  }
+}
+
+async function doPreview() {
+  try {
+    const res = await fetch('/quarterly/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload()),
+    });
+    if (!res.ok) throw new Error('Không thể tạo bản xem trước.');
+    const html = await res.text();
+    openPreviewModal(html, 'Xem trước Quarterly Report — ' + (document.getElementById('period_label').value || ''), doSave);
+  } catch (err) {
+    showToast('Lỗi preview: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+async function doSave() {
+  const statusEl = document.getElementById('save-status');
+  statusEl.textContent = 'Đang lưu & xuất PDF...';
+  try {
+    const res = await fetch('/quarterly/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload()),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Save failed');
+    currentStem = data.stem;
+    INITIAL.revision = data.revision;
+    history.replaceState(null, '', data.edit_url);
+    if (data.pdf_ok) {
+      statusEl.textContent = `Đã xuất ${data.stem}.pdf (${data.pages || '?'} trang)`;
+      showToast(`Đã lưu & xuất <b>${escapeHtml(data.stem)}.pdf</b> <a href="${data.pdf_url}">Tải PDF</a>`, 'ok', 8000);
+    } else {
+      statusEl.textContent = 'Đã lưu HTML (PDF lỗi: ' + data.pdf_error + ')';
+      showToast('Đã lưu HTML nhưng xuất PDF lỗi: ' + escapeHtml(data.pdf_error), 'err', 8000);
+    }
+  } catch (err) {
+    statusEl.textContent = '';
+    showToast('Lỗi lưu: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+renderMonths();
+renderWeeks();
+renderProjects();
+</script>
+{% endblock %}

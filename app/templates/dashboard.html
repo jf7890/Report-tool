@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ITM Report Studio{% endblock %}
+{% block content %}
+
+<div class="hero-grid">
+  <div class="mode-card weekly">
+    <h3>Weekly Activity Report</h3>
+    <p>Báo cáo tuần: 4 thẻ chỉ số, biểu đồ Donut theo loại ticket, Key figures, thanh Actions và 4 thẻ Narrative. Nhập tay hoặc import file <code>weekly-ticketlist</code>.</p>
+    <div class="card-actions">
+      <a class="btn" href="/weekly/new">+ Tạo Weekly mới</a>
+    </div>
+  </div>
+  <div class="mode-card monthly">
+    <h3>Monthly Activity Report</h3>
+    <p>Báo cáo tháng: Biểu đồ xu hướng theo tuần (Tickets &amp; Hours), Donut, Key figures, Actions và 3 thẻ Narrative. Gộp nhiều file tuần tự động lọc trùng ID.</p>
+    <div class="card-actions">
+      <a class="btn" href="/monthly/new">+ Tạo Monthly mới</a>
+    </div>
+  </div>
+  <div class="mode-card quarterly">
+    <h3>Quarterly Performance Report</h3>
+    <p>Báo cáo quý: Phân tích biểu đồ tròn &amp; đường theo tuần ISO, bảng theo tháng, danh sách dự án hạ tầng, tự đánh giá &amp; email mẫu gửi sếp.</p>
+    <div class="card-actions">
+      <a class="btn gold" href="/quarterly/new">+ Tạo Quarterly mới</a>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>
+    Import nhanh file Excel ticket
+    <span class="hint">định dạng mẫu <code>weekly-ticketlist</code> (.xlsx) — tự đọc ngày từ cột Created</span>
+  </h2>
+  <form action="/upload" method="post" enctype="multipart/form-data" class="row" style="align-items:flex-end">
+    <div class="field" style="flex:2">
+      <label for="file">Chọn file Excel (.xlsx / .xlsm)</label>
+      <input type="file" id="file" name="file" accept=".xlsx,.xlsm" required>
+    </div>
+    <div class="field sm" style="flex:0 0 180px">
+      <label for="go">Sau khi tải lên</label>
+      <select id="go" name="go">
+        <option value="weekly">Mở Weekly Report</option>
+        <option value="quarterly">Mở Quarterly Report</option>
+        <option value="stay">Chỉ lưu vào kho</option>
+      </select>
+    </div>
+    <div class="field" style="flex:0 0 auto">
+      <button class="btn" type="submit">Upload Excel</button>
+    </div>
+  </form>
+
+  {% if tickets %}
+  <div class="table-wrap mt-3">
+    <table>
+      <thead>
+        <tr>
+          <th>File Excel ({{ tickets|length }})</th>
+          <th class="num">Dung lượng</th>
+          <th>Cập nhật</th>
+          <th class="actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td><strong>{{ t.name }}</strong></td>
+          <td class="num">{{ t.size_kb }} KB</td>
+          <td>{{ t.updated }}</td>
+          <td class="actions">
+            <a class="btn small" href="/weekly/new?src={{ t.name }}">Weekly</a>
+            <a class="btn ghost small" href="/quarterly/new?src={{ t.name }}">Quarterly</a>
+            <a class="btn ghost small" href="/download/ticket/{{ t.name }}">Tải về</a>
+            <form action="/ticket/delete" method="post" style="display:inline" onsubmit="return confirm('Xóa file {{ t.name }}?')">
+              <input type="hidden" name="name" value="{{ t.name }}">
+              <button class="btn danger small" type="submit">Xóa</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Chưa có file Excel nào.</p>
+  {% endif %}
+</div>
+
+{% for kind, title, rows, new_url in [
+  ('weekly', 'Weekly Reports', weekly, '/weekly/new'),
+  ('monthly', 'Monthly Reports', monthly, '/monthly/new'),
+  ('quarterly', 'Quarterly Reports', quarterly, '/quarterly/new')
+] %}
+<div class="panel">
+  <h2>
+    {{ title }}
+    <span class="hint">{{ rows|length }} bản đã lưu</span>
+    <span class="right"><a class="btn small" href="{{ new_url }}">+ Tạo mới</a></span>
+  </h2>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Report</th>
+          <th>Kỳ báo cáo</th>
+          <th>Cập nhật gần nhất</th>
+          <th class="actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><strong>{{ r.stem }}</strong></td>
+          <td>{{ r.period or '—' }}</td>
+          <td>{{ r.updated }}</td>
+          <td class="actions">
+            {% if r.has_html or kind == 'quarterly' %}
+              <a class="btn ghost small" href="/preview-saved/{{ kind }}/{{ r.stem }}" target="_blank">Preview</a>
+            {% endif %}
+            {% if r.has_pdf %}
+              <a class="btn small" href="/download/{{ kind }}/{{ r.stem }}.pdf">PDF</a>
+            {% endif %}
+            {% if r.editable %}
+              <a class="btn gold small" href="/{{ kind }}/{{ r.stem }}/edit">Sửa &amp; xuất lại</a>
+            {% else %}
+              <span class="pill">chỉ có PDF/HTML</span>
+            {% endif %}
+            <form action="/report/delete" method="post" style="display:inline" onsubmit="return confirm('Xóa report {{ r.stem }}?')">
+              <input type="hidden" name="kind" value="{{ kind }}">
+              <input type="hidden" name="stem" value="{{ r.stem }}">
+              <button class="btn danger small" type="submit">Xóa</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Chưa có báo cáo nào.</p>
+  {% endif %}
+</div>
+{% endfor %}
+
+<div class="panel" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:13px">
+  <span><strong>Trình xuất PDF:</strong> {% if browser %}<span class="pill ok">{{ browser }}</span>{% else %}<span class="pill warn">Chưa tìm thấy Chrome/Edge</span>{% endif %}</span>
+  <span><strong>AI Narrative Draft:</strong> {% if ai %}<span class="pill ok">Đang bật</span>{% else %}<span class="pill">Tắt (chưa đặt ANTHROPIC_API_KEY)</span>{% endif %}</span>
+</div>
+
+{% endblock %}

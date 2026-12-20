@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ e.period_label or 'Quarterly Performance Report' }}</title><style>{{ css|safe }}</style></head><body>
+{% macro paragraph(value) %}{% if value|trim %}<p class="prose">{{ value }}</p>{% endif %}{% endmacro %}
+<section class="report-page">
+<header class="hero"><div class="eyebrow">ITM MANAGEMENT · IT HELPDESK</div><h1>Quarterly Performance<br>&amp; Development Report</h1><div>{{ e.author }} · {{ e.role }}</div><div class="period">{{ e.period_label }}{% if draft %} · Working draft{% endif %}</div></header>
+<div class="page-body">
+<div class="identity-summary"><div><span>Technician</span><strong>{{ e.author or '—' }}</strong></div><div><span>Position</span><strong>{{ e.role or '—' }}</strong></div></div>
+<div class="section-heading"><span>Analysis</span><small>{{ analysis_subtitle }}</small></div>
+{% include 'charts.html' %}
+<h2>Quarter at a glance</h2><dl class="quarter-metrics"><div class="fact"><dt>Support &amp; Operation tickets</dt><dd>{{ s.metrics.nonproject }}</dd></div><div class="fact"><dt>Project tickets</dt><dd>{{ s.metrics.project_tickets }}</dd></div><div class="fact"><dt>Project participated</dt><dd>{{ e.projects|length }}</dd></div></dl>
+<h2>Monthly ticket counts</h2>{% include 'monthly.html' %}
+</div></section>
+<section class="report-page"><div class="page-body project-body"><div class="section-heading"><span>Infrastructure projects</span><small>Contributions &amp; outcomes</small></div>{% if e.project_summary|trim %}<p class="intro">{{ e.project_summary }}</p>{% endif %}
+<div class="project-grid">{% for p in e.projects %}{% set origin=source_projects.get(p.id, {'customer': p.get('customer',''), 'ticket_ids': p.get('ticket_ids',[])}) %}<article class="project-card">
+<div class="project-top"><h2>{{ p.title }}</h2><span class="outcome {{ p.outcome }}">{{ outcomes.get(p.outcome, 'Assessment pending') }}</span></div>
+<p class="project-meta">{{ p.get('customer') or origin.customer }}<br>{{ 'Planned' if p.date_basis == 'planned' else 'Actual' }}: {{ p.start or 'Not specified' }}{% if p.end and p.end != p.start %} – {{ p.end }}{% endif %} · {% if p.days %}{{ '%g'|format(p.days) }} day{{ '' if p.days==1 else 's' }}{% endif %}{% if p.days and p.hours %} + {% endif %}{% if p.hours %}{{ '%g'|format(p.hours) }} hour{{ '' if p.hours==1 else 's' }}{% endif %}<br>Tickets: {{ (p.get('ticket_ids') or origin.ticket_ids or [])|join(', ') }}</p>
+<p><b>Role:</b> {{ roles.get(p.role, 'Not specified') }}{% if p.team_size %} · Team of {{ p.team_size }}{% endif %}</p>
+{% if p.scope|trim %}<p class="prose"><b>Scope:</b> {{ p.scope }}</p>{% endif %}
+{% for key,label in [('contribution','My contribution'),('result','Outcome / evidence'),('challenges','Challenges'),('lessons','Lessons'),('feedback','Feedback')] %}{% if p[key]|trim %}<p class="prose"><b>{{ label }}:</b> {{ p[key] }}</p>{% endif %}{% endfor %}
+</article>{% endfor %}</div><footer>Project outcomes are self-assessments, separate from ticket closure status.</footer></div></section>
+{% if has_reflection %}<section class="report-page"><div class="page-body"><div class="section-heading"><span>Reflection &amp; next steps</span><small>Personal development</small></div><p class="intro">{{ e.period_label }} · {{ e.author }}</p>
+<div class="reflection-grid">{% for key,label in [('strengths','Skills learned'),('improvements','Areas to improve')] %}{% if e.reflection[key]|trim %}<section class="reflection-table"><h2>{{ label }}</h2><table><tbody>{% for line in e.reflection[key].splitlines() %}{% if line|trim %}<tr><td class="reflection-marker">{{ '✓' if key == 'strengths' else '!' }}</td><td>{{ line }}</td></tr>{% endif %}{% endfor %}</tbody></table></section>{% endif %}{% endfor %}</div>
+{% if e.reflection.goals|trim %}<section class="reflection-plan"><h2>Plan for next 3 months</h2><table><thead><tr><th>No.</th><th>Goal / action</th></tr></thead><tbody>{% for line in e.reflection.goals.splitlines() if line|trim %}<tr><td>{{ loop.index }}</td><td>{{ line }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% for key,label in [('feedback','Feedback & actions'),('support_needed','Support requested')] %}{% if e.reflection[key]|trim %}<section class="reflection"><h2>{{ label }}</h2>{{ paragraph(e.reflection[key]) }}</section>{% endif %}{% endfor %}
+<footer>Quarterly Performance &amp; Development Report</footer></div></section>{% endif %}
+</body></html>

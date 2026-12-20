@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+{% block title %}Weekly Report — {{ state.period or 'Mới' }}{% endblock %}
+{% block content %}
+
+<div class="editor-head">
+  <div>
+    <h1>Weekly Activity Report</h1>
+    <div class="sub">Nhập trực tiếp số liệu thô hoặc import file Excel mẫu <code>weekly-ticketlist</code>, sau đó Preview và xuất PDF.</div>
+  </div>
+  <div class="btns">
+    <div class="seg-tabs" role="tablist">
+      <button type="button" id="mode-btn-tickets" onclick="setMode('tickets')">Từ danh sách ticket / Excel</button>
+      <button type="button" id="mode-btn-manual" onclick="setMode('manual')">Nhập số liệu thô</button>
+    </div>
+    <button type="button" class="btn ghost" onclick="doPreview()">Xem trước PDF</button>
+    <button type="button" class="btn gold" onclick="doSave()">Lưu &amp; Xuất PDF</button>
+  </div>
+</div>
+
+<!-- Excel Import Banner -->
+<div class="import-box">
+  <div class="info">
+    <strong>Import nhanh từ Excel (.xlsx)</strong>
+    <span>Tự động đọc cột ID, Customer, Kind, Action, Subject, Created, Realtime (Hour). Sau khi import bạn vẫn chỉnh sửa tự do.</span>
+  </div>
+  <div class="controls">
+    <select id="existing-excel" style="width:220px">
+      <option value="">-- Hoặc chọn file có sẵn --</option>
+      {% for f in ticket_files %}
+      <option value="{{ f.name }}" {% if f.name == state.source %}selected{% endif %}>{{ f.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" class="btn ghost small" onclick="importExistingExcel()">Đọc file đã chọn</button>
+    <input type="file" id="excel-upload" accept=".xlsx,.xlsm" style="display:none" onchange="uploadAndImportExcel(this)">
+    <button type="button" class="btn small" onclick="document.getElementById('excel-upload').click()">+ Upload file Excel</button>
+  </div>
+</div>
+
+<!-- KPI Summary Bar -->
+<div class="stats-bar">
+  <div class="stat-pill"><div class="v" id="kpi-n">0</div><div class="l">Tickets</div></div>
+  <div class="stat-pill"><div class="v" id="kpi-h">0.0h</div><div class="l">Hands-on time</div></div>
+  <div class="stat-pill"><div class="v" id="kpi-avg">0m</div><div class="l">Avg / ticket</div></div>
+  <div class="stat-pill"><div class="v" id="kpi-onsite">0.0h</div><div class="l">Onsite</div></div>
+  <div class="stat-pill"><div class="v" id="kpi-mode" style="font-size:14px;padding-top:5px">—</div><div class="l">Nguồn dữ liệu</div></div>
+</div>
+
+<!-- Header Meta -->
+<div class="panel">
+  <h2>Thông tin báo cáo <span class="hint" id="source-hint">{{ ('Nguồn: ' + state.source) if state.source else 'Chưa gắn file Excel' }}</span></h2>
+  <div class="row">
+    <div class="field">
+      <label for="technician">Technician</label>
+      <input type="text" id="technician" value="{{ state.technician }}">
+    </div>
+    <div class="field">
+      <label for="role">Role</label>
+      <input type="text" id="role" value="{{ state.role }}">
+    </div>
+    <div class="field">
+      <label for="period">Kỳ báo cáo (hiển thị trên PDF)</label>
+      <input type="text" id="period" value="{{ state.period }}" placeholder="12 – 16 October 2026">
+    </div>
+    <div class="field sm" style="flex:0 0 160px">
+      <label for="period_short">Tag tên file</label>
+      <input type="text" id="period_short" value="{{ state.period_short }}" placeholder="12-16Oct">
+      <div class="note">weekly_report(&lt;tag&gt;).pdf</div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="field sm" style="flex:0 0 210px">
+      <label for="hours_override">Override tổng giờ (tùy chọn)</label>
+      <input type="number" step="0.1" min="0" id="hours_override" value="{{ state.hours_override if state.hours_override is not none else '' }}" placeholder="Để trống = dùng số thô" oninput="updateKPIs()">
+    </div>
+    <div class="field sm" style="flex:0 0 210px">
+      <label for="ticket_history_max">Hiện bảng lịch sử ticket</label>
+      <input type="number" min="0" id="ticket_history_max" value="{{ state.ticket_history_max or 0 }}">
+      <div class="note">0 = ẩn (theo mẫu chuẩn)</div>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Raw Summary Section -->
+<div class="panel" id="manual-panel">
+  <h2>Số liệu thô tổng hợp <span class="hint">dùng khi tự điền không cần file Excel</span></h2>
+  <div class="row">
+    <div class="field sm">
+      <label for="m_total">Tổng tickets</label>
+      <input type="number" min="0" id="m_total" oninput="updateKPIs()">
+    </div>
+    <div class="field sm">
+      <label for="m_hours">Hands-on (giờ)</label>
+      <input type="number" step="0.1" min="0" id="m_hours" oninput="updateKPIs()">
+    </div>
+    <div class="field sm">
+      <label for="m_support">Support (SL)</label>
+      <input type="number" min="0" id="m_support" oninput="syncKindSum()">
+    </div>
+    <div class="field sm">
+      <label for="m_support_avg">Avg Support (phút)</label>
+      <input type="number" step="0.1" min="0" id="m_support_avg">
+    </div>
+    <div class="field sm">
+      <label for="m_onsite">Onsite (SL)</label>
+      <input type="number" min="0" id="m_onsite" oninput="syncKindSum()">
+    </div>
+    <div class="field sm">
+      <label for="m_onsite_h">Onsite (giờ)</label>
+      <input type="number" step="0.1" min="0" id="m_onsite_h" oninput="updateKPIs()">
+    </div>
+    <div class="field sm">
+      <label for="m_update">Update (SL)</label>
+      <input type="number" min="0" id="m_update" oninput="syncKindSum()">
+    </div>
+  </div>
+  <div class="row">
+    <div class="field">
+      <label for="m_busiest">Khách hàng tốn nhiều giờ nhất</label>
+      <input type="text" id="m_busiest" placeholder="VD: Epicure Vina">
+    </div>
+    <div class="field sm">
+      <label for="m_busiest_h">Số giờ KH đó</label>
+      <input type="number" step="0.1" min="0" id="m_busiest_h">
+    </div>
+  </div>
+
+  <div class="mt-3">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <strong style="color:var(--navy);font-size:13px">Số lượng theo Action (biểu đồ cột)</strong>
+      <button type="button" class="btn ghost small" onclick="addActionRow()">+ Thêm Action</button>
+    </div>
+    <div class="action-list" id="action-list"></div>
+  </div>
+</div>
+
+<!-- Ticket List Table Section -->
+<div class="panel" id="tickets-panel">
+  <h2>
+    Danh sách Ticket chi tiết
+    <span class="hint"><span id="ticket-count">0</span> dòng — chỉnh sửa trực tiếp hoặc thêm/xóa</span>
+    <span class="right">
+      <button type="button" class="btn ghost small" onclick="copyTicketsToManual()">Đồng bộ sang số liệu thô</button>
+      <button type="button" class="btn small" onclick="addTicketRow()">+ Thêm dòng ticket</button>
+    </span>
+  </h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:82px">ID</th>
+          <th style="width:150px">Customer</th>
+          <th style="width:105px">Kind</th>
+          <th style="width:120px">Action</th>
+          <th>Subject</th>
+          <th style="width:130px">Created</th>
+          <th style="width:80px" class="num">Realtime (h)</th>
+          <th style="width:52px"></th>
+        </tr>
+      </thead>
+      <tbody id="ticket-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Narrative Section -->
+<div class="panel">
+  <h2>Nội dung Narrative <span class="hint">mỗi dòng 1 ý, dạng <code>Tiêu đề ngắn: nội dung câu</code></span></h2>
+
+  <div class="ai-box">
+    <label for="notes_raw" style="font-weight:700;color:var(--navy);font-size:12.5px">Ghi chú nhanh tiếng Việt (tùy chọn — dùng AI viết lại tiếng Anh)</label>
+    <textarea id="notes_raw" rows="4" placeholder="difficult&#10;...&#10;what i learned&#10;...">{{ state.notes_raw or '' }}</textarea>
+    <div class="bar">
+      <button type="button" class="btn gold small" id="ai-btn" {% if not ai %}disabled{% endif %} onclick="runAiDraft()">AI viết lại tiếng Anh</button>
+      <span class="ai-status" id="ai-status">{% if ai %}Chuyển ghi chú tiếng Việt thành bullet tiếng Anh.{% else %}Đang tắt — đặt ANTHROPIC_API_KEY để bật.{% endif %}</span>
+    </div>
+  </div>
+
+  <div class="narr-grid">
+    {% for key, label in sections %}
+    <div class="field">
+      <label for="narr_{{ key }}">{{ label }}</label>
+      <textarea id="narr_{{ key }}" rows="6" placeholder="Lead-in: one clear sentence.">{{ state.narrative.get(key, '') }}</textarea>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Sticky Bottom Bar -->
+<div class="sticky-bar">
+  <button type="button" class="btn lg" onclick="doPreview()">Xem trước PDF (A4)</button>
+  <button type="button" class="btn gold lg" onclick="doSave()">Lưu &amp; Xuất PDF</button>
+  <a href="/" class="btn ghost">Quay lại Dashboard</a>
+  <span class="spacer"></span>
+  <span class="status-txt" id="save-status"></span>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const INITIAL = {{ state|tojson }};
+let inputMode = INITIAL.input_mode || 'manual';
+let currentSource = INITIAL.source || '';
+let currentStem = INITIAL.stem || '';
+let tickets = INITIAL.tickets || [];
+let actions = (INITIAL.manual_summary && INITIAL.manual_summary.actions) || [];
+
+function populateManual(ms) {
+  if (!ms) return;
+  document.getElementById('m_total').value = ms.total_tickets ?? 0;
+  document.getElementById('m_hours').value = ms.hours ?? 0;
+  document.getElementById('m_support').value = ms.support_count ?? (ms.kinds?.Support ?? 0);
+  document.getElementById('m_support_avg').value = ms.support_avg_min ?? 0;
+  document.getElementById('m_onsite').value = ms.onsite_count ?? (ms.kinds?.Onsite ?? 0);
+  document.getElementById('m_onsite_h').value = ms.onsite_hours ?? 0;
+  document.getElementById('m_update').value = ms.update_count ?? (ms.kinds?.Update ?? 0);
+  document.getElementById('m_busiest').value = ms.busiest_customer ?? '';
+  document.getElementById('m_busiest_h').value = ms.busiest_hours ?? 0;
+  actions = (ms.actions || []).map(a => ({ label: a.label || '', count: a.count || 0 }));
+  renderActions();
+}
+
+function setMode(mode) {
+  inputMode = mode;
+  document.getElementById('mode-btn-tickets').classList.toggle('active', mode === 'tickets');
+  document.getElementById('mode-btn-manual').classList.toggle('active', mode === 'manual');
+  document.getElementById('manual-panel').style.opacity = mode === 'manual' ? '1' : '0.88';
+  updateKPIs();
+}
+
+function syncKindSum() {
+  if (inputMode !== 'manual') return;
+  const s = Number(document.getElementById('m_support').value || 0);
+  const o = Number(document.getElementById('m_onsite').value || 0);
+  const u = Number(document.getElementById('m_update').value || 0);
+  if (s + o + u > 0) {
+    document.getElementById('m_total').value = s + o + u;
+  }
+  updateKPIs();
+}
+
+function renderActions() {
+  const wrap = document.getElementById('action-list');
+  wrap.innerHTML = '';
+  actions.forEach((a, i) => {
+    const div = document.createElement('div');
+    div.className = 'action-item';
+    div.innerHTML = `
+      <input type="text" value="${escapeHtml(a.label)}" placeholder="Tên Action" oninput="actions[${i}].label=this.value">
+      <input type="number" min="0" value="${Number(a.count||0)}" oninput="actions[${i}].count=Number(this.value||0)">
+      <button type="button" class="btn danger small" onclick="actions.splice(${i},1);renderActions()">×</button>`;
+    wrap.appendChild(div);
+  });
+}
+
+function addActionRow() {
+  actions.push({ label: '', count: 0 });
+  renderActions();
+}
+
+function renderTickets() {
+  const tbody = document.getElementById('ticket-tbody');
+  tbody.innerHTML = '';
+  tickets.forEach((t, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" value="${escapeHtml(t.id)}" oninput="tickets[${i}].id=this.value"></td>
+      <td><input type="text" value="${escapeHtml(t.customer)}" oninput="tickets[${i}].customer=this.value"></td>
+      <td>
+        <select onchange="tickets[${i}].kind=this.value;updateKPIs()">
+          ${['Support','Onsite','Update',''].map(k => `<option value="${k}" ${t.kind===k?'selected':''}>${k||'—'}</option>`).join('')}
+        </select>
+      </td>
+      <td><input type="text" value="${escapeHtml(t.action)}" oninput="tickets[${i}].action=this.value"></td>
+      <td><input type="text" value="${escapeHtml(t.subject)}" oninput="tickets[${i}].subject=this.value"></td>
+      <td><input type="text" value="${escapeHtml(t.created)}" placeholder="YYYY-MM-DD" oninput="tickets[${i}].created=this.value"></td>
+      <td><input type="number" step="0.1" min="0" value="${t.realtime ?? ''}" style="text-align:right" oninput="tickets[${i}].realtime=this.value===''?null:Number(this.value);updateKPIs()"></td>
+      <td style="text-align:center"><button type="button" class="btn danger small" onclick="tickets.splice(${i},1);renderTickets();updateKPIs()">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('ticket-count').textContent = tickets.length;
+}
+
+function addTicketRow() {
+  tickets.push({ id: '', customer: '', kind: 'Support', action: '', subject: '', created: '', realtime: null, status: 'Closed' });
+  renderTickets();
+  updateKPIs();
+}
+
+function computeTicketStats() {
+  const valid = tickets.filter(t => t.id || t.customer || t.subject || t.kind || t.action);
+  const logged = valid.filter(t => t.realtime !== null && t.realtime !== '' && Number(t.realtime) > 0).map(t => Number(t.realtime));
+  const rawSum = logged.reduce((a, b) => a + b, 0);
+  const ovRaw = document.getElementById('hours_override').value;
+  const hrs = ovRaw !== '' ? Number(ovRaw) : rawSum;
+  const avg = ovRaw !== '' ? (valid.length ? hrs / valid.length : 0) : (logged.length ? rawSum / logged.length : 0);
+  const onsite = valid.filter(t => (t.kind || '').toLowerCase() === 'onsite');
+  const onsiteH = onsite.reduce((a, t) => a + (Number(t.realtime) || 0), 0);
+  const support = valid.filter(t => (t.kind || '').toLowerCase() === 'support');
+  const supRt = support.filter(t => Number(t.realtime) > 0).map(t => Number(t.realtime));
+  const supAvgMin = supRt.length ? (supRt.reduce((a,b)=>a+b,0) / supRt.length) * 60 : 0;
+  const update = valid.filter(t => (t.kind || '').toLowerCase() === 'update');
+  const byCust = {};
+  valid.forEach(t => { if (Number(t.realtime) > 0) byCust[t.customer || '—'] = (byCust[t.customer || '—'] || 0) + Number(t.realtime); });
+  let busiest = ['', 0];
+  Object.entries(byCust).forEach(([k, v]) => { if (v > busiest[1]) busiest = [k, v]; });
+  const actMap = {};
+  valid.forEach(t => { if (t.action) actMap[t.action] = (actMap[t.action] || 0) + 1; });
+  const actList = Object.entries(actMap).sort((a,b) => b[1]-a[1]).map(([label,count]) => ({label, count}));
+  return { n: valid.length, hours: hrs, avg, onsiteCount: onsite.length, onsiteH, supportCount: support.length, supAvgMin, updateCount: update.length, busiest, actList };
+}
+
+function copyTicketsToManual() {
+  const s = computeTicketStats();
+  populateManual({
+    total_tickets: s.n,
+    hours: Number(s.hours.toFixed(2)),
+    support_count: s.supportCount,
+    support_avg_min: Number(s.supAvgMin.toFixed(1)),
+    onsite_count: s.onsiteCount,
+    onsite_hours: Number(s.onsiteH.toFixed(2)),
+    update_count: s.updateCount,
+    busiest_customer: s.busiest[0],
+    busiest_hours: Number(s.busiest[1].toFixed(2)),
+    actions: s.actList,
+  });
+  setMode('manual');
+  showToast('Đã đồng bộ số liệu từ bảng ticket sang ô số liệu thô!', 'ok');
+}
+
+function updateKPIs() {
+  if (inputMode === 'manual') {
+    const n = Number(document.getElementById('m_total').value || 0);
+    const h = Number(document.getElementById('m_hours').value || 0);
+    const avg = n ? (h / n) * 60 : 0;
+    const oh = Number(document.getElementById('m_onsite_h').value || 0);
+    document.getElementById('kpi-n').textContent = n;
+    document.getElementById('kpi-h').textContent = h.toFixed(1) + 'h';
+    document.getElementById('kpi-avg').textContent = Math.round(avg) + 'm';
+    document.getElementById('kpi-onsite').textContent = oh.toFixed(1) + 'h';
+    document.getElementById('kpi-mode').textContent = 'Nhập thô';
+  } else {
+    const s = computeTicketStats();
+    document.getElementById('kpi-n').textContent = s.n;
+    document.getElementById('kpi-h').textContent = s.hours.toFixed(1) + 'h';
+    document.getElementById('kpi-avg').textContent = Math.round(s.avg * 60) + 'm';
+    document.getElementById('kpi-onsite').textContent = s.onsiteH.toFixed(1) + 'h';
+    document.getElementById('kpi-mode').textContent = 'Ticket / Excel';
+  }
+}
+
+function collectPayload() {
+  const s = Number(document.getElementById('m_support').value || 0);
+  const o = Number(document.getElementById('m_onsite').value || 0);
+  const u = Number(document.getElementById('m_update').value || 0);
+  return {
+    stem: currentStem,
+    source: currentSource,
+    input_mode: inputMode,
+    technician: document.getElementById('technician').value,
+    role: document.getElementById('role').value,
+    period: document.getElementById('period').value,
+    period_short: document.getElementById('period_short').value,
+    hours_override: document.getElementById('hours_override').value,
+    ticket_history_max: Number(document.getElementById('ticket_history_max').value || 0),
+    notes_raw: document.getElementById('notes_raw').value,
+    narrative: {
+      difficulties: document.getElementById('narr_difficulties').value,
+      learned: document.getElementById('narr_learned').value,
+      next_week: document.getElementById('narr_next_week').value,
+      goals: document.getElementById('narr_goals').value,
+    },
+    manual_summary: {
+      total_tickets: Number(document.getElementById('m_total').value || 0),
+      hours: Number(document.getElementById('m_hours').value || 0),
+      support_count: s,
+      support_avg_min: Number(document.getElementById('m_support_avg').value || 0),
+      onsite_count: o,
+      onsite_hours: Number(document.getElementById('m_onsite_h').value || 0),
+      update_count: u,
+      busiest_customer: document.getElementById('m_busiest').value,
+      busiest_hours: Number(document.getElementById('m_busiest_h').value || 0),
+      kinds: { Support: s, Onsite: o, Update: u },
+      actions: actions.filter(a => a.label.trim()),
+    },
+    tickets: tickets,
+  };
+}
+
+function applyImportedData(data) {
+  currentSource = data.source;
+  tickets = data.tickets || [];
+  document.getElementById('source-hint').textContent = 'Nguồn: ' + data.source;
+  if (data.period) document.getElementById('period').value = data.period;
+  if (data.period_short) document.getElementById('period_short').value = data.period_short;
+  populateManual(data.manual_summary);
+  renderTickets();
+  setMode('tickets');
+  showToast(`Đã import <b>${data.count} tickets</b> từ <b>${escapeHtml(data.source)}</b>. Kiểm tra số liệu rồi bấm Xem trước / Xuất PDF!`, 'ok', 6000);
+}
+
+async function uploadAndImportExcel(input) {
+  if (!input.files || !input.files[0]) return;
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  try {
+    const res = await fetch('/weekly/import-excel', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Import failed');
+    applyImportedData(data);
+  } catch (err) {
+    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+  } finally {
+    input.value = '';
+  }
+}
+
+async function importExistingExcel() {
+  const name = document.getElementById('existing-excel').value;
+  if (!name) { showToast('Hãy chọn một file Excel có sẵn.', 'err'); return; }
+  const fd = new FormData();
+  fd.append('existing_name', name);
+  try {
+    const res = await fetch('/weekly/import-excel?existing_name=' + encodeURIComponent(name), { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Import failed');
+    applyImportedData(data);
+  } catch (err) {
+    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+async function doPreview() {
+  try {
+    const res = await fetch('/weekly/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload()),
+    });
+    if (!res.ok) throw new Error('Không thể tạo bản xem trước.');
+    const html = await res.text();
+    openPreviewModal(html, 'Xem trước Weekly Report — ' + (document.getElementById('period').value || ''), doSave);
+  } catch (err) {
+    showToast('Lỗi preview: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+async function doSave() {
+  const statusEl = document.getElementById('save-status');
+  statusEl.textContent = 'Đang lưu & xuất PDF...';
+  try {
+    const res = await fetch('/weekly/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload()),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Save failed');
+    currentStem = data.stem;
+    history.replaceState(null, '', data.edit_url);
+    if (data.pdf_ok) {
+      statusEl.textContent = `Đã xuất ${data.stem}.pdf (${data.pages || '?'} trang)`;
+      showToast(`Đã lưu & xuất <b>${escapeHtml(data.stem)}.pdf</b> <a href="${data.pdf_url}">Tải PDF</a>`, 'ok', 8000);
+    } else {
+      statusEl.textContent = 'Đã lưu HTML (PDF lỗi: ' + data.pdf_error + ')';
+      showToast('Đã lưu HTML nhưng xuất PDF lỗi: ' + escapeHtml(data.pdf_error), 'err', 8000);
+    }
+  } catch (err) {
+    statusEl.textContent = '';
+    showToast('Lỗi lưu: ' + escapeHtml(err.message), 'err');
+  }
+}
+
+async function runAiDraft() {
+  const notes = document.getElementById('notes_raw').value.trim();
+  const st = document.getElementById('ai-status');
+  if (!notes) { st.textContent = 'Nhập ghi chú trước.'; st.className = 'ai-status err'; return; }
+  const btn = document.getElementById('ai-btn');
+  btn.disabled = true;
+  st.className = 'ai-status';
+  st.textContent = 'Đang viết lại bằng AI...';
+  try {
+    const res = await fetch('/api/narrative', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes, tickets, period: document.getElementById('period').value, monthly: false }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'AI error');
+    Object.entries(data.text || {}).forEach(([k, v]) => {
+      const box = document.getElementById('narr_' + k);
+      if (box && v) box.value = v;
+    });
+    st.textContent = 'Xong! Kiểm tra lại nội dung trước khi xuất PDF.';
+  } catch (err) {
+    st.className = 'ai-status err';
+    st.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Init
+populateManual(INITIAL.manual_summary);
+renderTickets();
+setMode(inputMode);
+</script>
+{% endblock %}

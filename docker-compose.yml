@@ -1,0 +1,16 @@
+services:
+  report-tool:
+    build: .
+    container_name: itm-report-tool
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "${PORT:-3636}"
+      DATA_DIR: /data
+    ports:
+      - "${PORT:-3636}:${PORT:-3636}"
+    volumes:
+      # Trên server Ubuntu có thể trỏ sang share thật, vd: /srv/itm/report-data:/data
+      - ./data:/data
+    restart: unless-stopped

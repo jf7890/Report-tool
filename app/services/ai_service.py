@@ -38,11 +38,11 @@ def _schema(sections) -> dict:
 
 def generate_narrative(notes: str, recs: list[dict], period: str = "", monthly: bool = False) -> dict:
     if not config.ai_enabled():
-        raise RuntimeError("ANTHROPIC_API_KEY chưa được cấu hình — tính năng AI draft đang tắt.")
+        raise RuntimeError("ANTHROPIC_API_KEY is not configured — AI drafting is disabled.")
     try:
         import anthropic
     except ImportError as exc:
-        raise RuntimeError("Gói anthropic chưa được cài đặt.") from exc
+        raise RuntimeError("The anthropic package is not installed.") from exc
 
     sections = MONTHLY_SECTIONS if monthly else WEEKLY_SECTIONS
     ticket_lines = []

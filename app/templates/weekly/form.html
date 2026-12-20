@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Weekly Report — {{ state.period or 'Mới' }}{% endblock %}
+{% block title %}Weekly Report — {{ state.period or 'New' }}{% endblock %}
 {% block content %}
 
 <div class="editor-head">
   <div>
     <h1>Weekly Activity Report</h1>
-    <div class="sub">Nhập trực tiếp số liệu thô hoặc import file Excel mẫu <code>weekly-ticketlist</code>, sau đó Preview và xuất PDF.</div>
+    <div class="sub">Enter raw summary numbers directly or import a <code>weekly-ticketlist</code> Excel file, then preview and export PDF.</div>
   </div>
   <div class="btns">
     <div class="seg-tabs" role="tablist">
-      <button type="button" id="mode-btn-tickets" onclick="setMode('tickets')">Từ danh sách ticket / Excel</button>
-      <button type="button" id="mode-btn-manual" onclick="setMode('manual')">Nhập số liệu thô</button>
+      <button type="button" id="mode-btn-tickets" onclick="setMode('tickets')">From Tickets / Excel</button>
+      <button type="button" id="mode-btn-manual" onclick="setMode('manual')">Manual Summary</button>
     </div>
-    <button type="button" class="btn ghost" onclick="doPreview()">Xem trước PDF</button>
-    <button type="button" class="btn gold" onclick="doSave()">Lưu &amp; Xuất PDF</button>
+    <button type="button" class="btn ghost" onclick="doPreview()">Preview PDF</button>
+    <button type="button" class="btn gold" onclick="doSave()">Save &amp; Export PDF</button>
   </div>
 </div>
 
 <!-- Excel Import Banner -->
 <div class="import-box">
   <div class="info">
-    <strong>Import nhanh từ Excel (.xlsx)</strong>
-    <span>Tự động đọc cột ID, Customer, Kind, Action, Subject, Created, Realtime (Hour). Sau khi import bạn vẫn chỉnh sửa tự do.</span>
+    <strong>Quick Excel Import (.xlsx)</strong>
+    <span>Reads ID, Customer, Kind, Action, Subject, Created, and Realtime (Hour). You can freely review and edit all fields after importing.</span>
   </div>
   <div class="controls">
-    <select id="existing-excel" style="width:220px">
-      <option value="">-- Hoặc chọn file có sẵn --</option>
+    <select id="existing-excel" style="width:230px">
+      <option value="">-- Or select existing file --</option>
       {% for f in ticket_files %}
       <option value="{{ f.name }}" {% if f.name == state.source %}selected{% endif %}>{{ f.name }}</option>
       {% endfor %}
     </select>
-    <button type="button" class="btn ghost small" onclick="importExistingExcel()">Đọc file đã chọn</button>
+    <button type="button" class="btn ghost small" onclick="importExistingExcel()">Load Selected</button>
     <input type="file" id="excel-upload" accept=".xlsx,.xlsm" style="display:none" onchange="uploadAndImportExcel(this)">
-    <button type="button" class="btn small" onclick="document.getElementById('excel-upload').click()">+ Upload file Excel</button>
+    <button type="button" class="btn small" onclick="document.getElementById('excel-upload').click()">+ Upload Excel</button>
   </div>
 </div>
 
@@ -42,12 +42,12 @@
   <div class="stat-pill"><div class="v" id="kpi-h">0.0h</div><div class="l">Hands-on time</div></div>
   <div class="stat-pill"><div class="v" id="kpi-avg">0m</div><div class="l">Avg / ticket</div></div>
   <div class="stat-pill"><div class="v" id="kpi-onsite">0.0h</div><div class="l">Onsite</div></div>
-  <div class="stat-pill"><div class="v" id="kpi-mode" style="font-size:14px;padding-top:5px">—</div><div class="l">Nguồn dữ liệu</div></div>
+  <div class="stat-pill"><div class="v" id="kpi-mode" style="font-size:14px;padding-top:5px">—</div><div class="l">Data source</div></div>
 </div>
 
 <!-- Header Meta -->
 <div class="panel">
-  <h2>Thông tin báo cáo <span class="hint" id="source-hint">{{ ('Nguồn: ' + state.source) if state.source else 'Chưa gắn file Excel' }}</span></h2>
+  <h2>Report Header <span class="hint" id="source-hint">{{ ('Source: ' + state.source) if state.source else 'No Excel file attached' }}</span></h2>
   <div class="row">
     <div class="field">
       <label for="technician">Technician</label>
@@ -58,76 +58,76 @@
       <input type="text" id="role" value="{{ state.role }}">
     </div>
     <div class="field">
-      <label for="period">Kỳ báo cáo (hiển thị trên PDF)</label>
+      <label for="period">Reporting Period (shown on PDF)</label>
       <input type="text" id="period" value="{{ state.period }}" placeholder="12 – 16 October 2026">
     </div>
     <div class="field sm" style="flex:0 0 160px">
-      <label for="period_short">Tag tên file</label>
+      <label for="period_short">Filename Tag</label>
       <input type="text" id="period_short" value="{{ state.period_short }}" placeholder="12-16Oct">
       <div class="note">weekly_report(&lt;tag&gt;).pdf</div>
     </div>
   </div>
   <div class="row">
-    <div class="field sm" style="flex:0 0 210px">
-      <label for="hours_override">Override tổng giờ (tùy chọn)</label>
-      <input type="number" step="0.1" min="0" id="hours_override" value="{{ state.hours_override if state.hours_override is not none else '' }}" placeholder="Để trống = dùng số thô" oninput="updateKPIs()">
+    <div class="field sm" style="flex:0 0 220px">
+      <label for="hours_override">Hours Override (optional)</label>
+      <input type="number" step="0.1" min="0" id="hours_override" value="{{ state.hours_override if state.hours_override is not none else '' }}" placeholder="Blank = use raw sum" oninput="updateKPIs()">
     </div>
-    <div class="field sm" style="flex:0 0 210px">
-      <label for="ticket_history_max">Hiện bảng lịch sử ticket</label>
+    <div class="field sm" style="flex:0 0 220px">
+      <label for="ticket_history_max">Ticket History Table Max Rows</label>
       <input type="number" min="0" id="ticket_history_max" value="{{ state.ticket_history_max or 0 }}">
-      <div class="note">0 = ẩn (theo mẫu chuẩn)</div>
+      <div class="note">0 = hidden (default layout)</div>
     </div>
   </div>
 </div>
 
 <!-- Manual Raw Summary Section -->
 <div class="panel" id="manual-panel">
-  <h2>Số liệu thô tổng hợp <span class="hint">dùng khi tự điền không cần file Excel</span></h2>
+  <h2>Manual Raw Summary <span class="hint">use when entering figures manually without an Excel file</span></h2>
   <div class="row">
     <div class="field sm">
-      <label for="m_total">Tổng tickets</label>
+      <label for="m_total">Total Tickets</label>
       <input type="number" min="0" id="m_total" oninput="updateKPIs()">
     </div>
     <div class="field sm">
-      <label for="m_hours">Hands-on (giờ)</label>
+      <label for="m_hours">Hands-on (hrs)</label>
       <input type="number" step="0.1" min="0" id="m_hours" oninput="updateKPIs()">
     </div>
     <div class="field sm">
-      <label for="m_support">Support (SL)</label>
+      <label for="m_support">Support (qty)</label>
       <input type="number" min="0" id="m_support" oninput="syncKindSum()">
     </div>
     <div class="field sm">
-      <label for="m_support_avg">Avg Support (phút)</label>
+      <label for="m_support_avg">Avg Support (min)</label>
       <input type="number" step="0.1" min="0" id="m_support_avg">
     </div>
     <div class="field sm">
-      <label for="m_onsite">Onsite (SL)</label>
+      <label for="m_onsite">Onsite (qty)</label>
       <input type="number" min="0" id="m_onsite" oninput="syncKindSum()">
     </div>
     <div class="field sm">
-      <label for="m_onsite_h">Onsite (giờ)</label>
+      <label for="m_onsite_h">Onsite (hrs)</label>
       <input type="number" step="0.1" min="0" id="m_onsite_h" oninput="updateKPIs()">
     </div>
     <div class="field sm">
-      <label for="m_update">Update (SL)</label>
+      <label for="m_update">Update (qty)</label>
       <input type="number" min="0" id="m_update" oninput="syncKindSum()">
     </div>
   </div>
   <div class="row">
     <div class="field">
-      <label for="m_busiest">Khách hàng tốn nhiều giờ nhất</label>
-      <input type="text" id="m_busiest" placeholder="VD: Epicure Vina">
+      <label for="m_busiest">Most Time Spent Customer</label>
+      <input type="text" id="m_busiest" placeholder="e.g. Epicure Vina">
     </div>
     <div class="field sm">
-      <label for="m_busiest_h">Số giờ KH đó</label>
+      <label for="m_busiest_h">Customer Hours</label>
       <input type="number" step="0.1" min="0" id="m_busiest_h">
     </div>
   </div>
 
   <div class="mt-3">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-      <strong style="color:var(--navy);font-size:13px">Số lượng theo Action (biểu đồ cột)</strong>
-      <button type="button" class="btn ghost small" onclick="addActionRow()">+ Thêm Action</button>
+      <strong style="color:var(--navy);font-size:13px">Tickets by Action (bar chart)</strong>
+      <button type="button" class="btn ghost small" onclick="addActionRow()">+ Add Action</button>
     </div>
     <div class="action-list" id="action-list"></div>
   </div>
@@ -136,11 +136,11 @@
 <!-- Ticket List Table Section -->
 <div class="panel" id="tickets-panel">
   <h2>
-    Danh sách Ticket chi tiết
-    <span class="hint"><span id="ticket-count">0</span> dòng — chỉnh sửa trực tiếp hoặc thêm/xóa</span>
+    Ticket Details
+    <span class="hint"><span id="ticket-count">0</span> rows — edit inline or add/remove rows</span>
     <span class="right">
-      <button type="button" class="btn ghost small" onclick="copyTicketsToManual()">Đồng bộ sang số liệu thô</button>
-      <button type="button" class="btn small" onclick="addTicketRow()">+ Thêm dòng ticket</button>
+      <button type="button" class="btn ghost small" onclick="copyTicketsToManual()">Copy Totals to Manual</button>
+      <button type="button" class="btn small" onclick="addTicketRow()">+ Add Ticket Row</button>
     </span>
   </h2>
   <div class="table-wrap">
@@ -164,14 +164,14 @@
 
 <!-- Narrative Section -->
 <div class="panel">
-  <h2>Nội dung Narrative <span class="hint">mỗi dòng 1 ý, dạng <code>Tiêu đề ngắn: nội dung câu</code></span></h2>
+  <h2>Narrative <span class="hint">one bullet per line, format: <code>Lead-in: sentence</code></span></h2>
 
   <div class="ai-box">
-    <label for="notes_raw" style="font-weight:700;color:var(--navy);font-size:12.5px">Ghi chú nhanh tiếng Việt (tùy chọn — dùng AI viết lại tiếng Anh)</label>
+    <label for="notes_raw" style="font-weight:700;color:var(--navy);font-size:12.5px">Quick Notes (optional — use AI to polish into report bullets)</label>
     <textarea id="notes_raw" rows="4" placeholder="difficult&#10;...&#10;what i learned&#10;...">{{ state.notes_raw or '' }}</textarea>
     <div class="bar">
-      <button type="button" class="btn gold small" id="ai-btn" {% if not ai %}disabled{% endif %} onclick="runAiDraft()">AI viết lại tiếng Anh</button>
-      <span class="ai-status" id="ai-status">{% if ai %}Chuyển ghi chú tiếng Việt thành bullet tiếng Anh.{% else %}Đang tắt — đặt ANTHROPIC_API_KEY để bật.{% endif %}</span>
+      <button type="button" class="btn gold small" id="ai-btn" {% if not ai %}disabled{% endif %} onclick="runAiDraft()">Draft with AI</button>
+      <span class="ai-status" id="ai-status">{% if ai %}Rewrites your notes into English report bullets.{% else %}Disabled — set ANTHROPIC_API_KEY in .env to enable.{% endif %}</span>
     </div>
   </div>
 
@@ -187,9 +187,9 @@
 
 <!-- Sticky Bottom Bar -->
 <div class="sticky-bar">
-  <button type="button" class="btn lg" onclick="doPreview()">Xem trước PDF (A4)</button>
-  <button type="button" class="btn gold lg" onclick="doSave()">Lưu &amp; Xuất PDF</button>
-  <a href="/" class="btn ghost">Quay lại Dashboard</a>
+  <button type="button" class="btn lg" onclick="doPreview()">Preview PDF (A4)</button>
+  <button type="button" class="btn gold lg" onclick="doSave()">Save &amp; Export PDF</button>
+  <a href="/" class="btn ghost">Back to Dashboard</a>
   <span class="spacer"></span>
   <span class="status-txt" id="save-status"></span>
 </div>
@@ -246,7 +246,7 @@ function renderActions() {
     const div = document.createElement('div');
     div.className = 'action-item';
     div.innerHTML = `
-      <input type="text" value="${escapeHtml(a.label)}" placeholder="Tên Action" oninput="actions[${i}].label=this.value">
+      <input type="text" value="${escapeHtml(a.label)}" placeholder="Action name" oninput="actions[${i}].label=this.value">
       <input type="number" min="0" value="${Number(a.count||0)}" oninput="actions[${i}].count=Number(this.value||0)">
       <button type="button" class="btn danger small" onclick="actions.splice(${i},1);renderActions()">×</button>`;
     wrap.appendChild(div);
@@ -325,7 +325,7 @@ function copyTicketsToManual() {
     actions: s.actList,
   });
   setMode('manual');
-  showToast('Đã đồng bộ số liệu từ bảng ticket sang ô số liệu thô!', 'ok');
+  showToast('Copied totals from ticket table into Manual Summary fields.', 'ok');
 }
 
 function updateKPIs() {
@@ -338,14 +338,14 @@ function updateKPIs() {
     document.getElementById('kpi-h').textContent = h.toFixed(1) + 'h';
     document.getElementById('kpi-avg').textContent = Math.round(avg) + 'm';
     document.getElementById('kpi-onsite').textContent = oh.toFixed(1) + 'h';
-    document.getElementById('kpi-mode').textContent = 'Nhập thô';
+    document.getElementById('kpi-mode').textContent = 'Manual';
   } else {
     const s = computeTicketStats();
     document.getElementById('kpi-n').textContent = s.n;
     document.getElementById('kpi-h').textContent = s.hours.toFixed(1) + 'h';
     document.getElementById('kpi-avg').textContent = Math.round(s.avg * 60) + 'm';
     document.getElementById('kpi-onsite').textContent = s.onsiteH.toFixed(1) + 'h';
-    document.getElementById('kpi-mode').textContent = 'Ticket / Excel';
+    document.getElementById('kpi-mode').textContent = 'Tickets / Excel';
   }
 }
 
@@ -390,13 +390,13 @@ function collectPayload() {
 function applyImportedData(data) {
   currentSource = data.source;
   tickets = data.tickets || [];
-  document.getElementById('source-hint').textContent = 'Nguồn: ' + data.source;
+  document.getElementById('source-hint').textContent = 'Source: ' + data.source;
   if (data.period) document.getElementById('period').value = data.period;
   if (data.period_short) document.getElementById('period_short').value = data.period_short;
   populateManual(data.manual_summary);
   renderTickets();
   setMode('tickets');
-  showToast(`Đã import <b>${data.count} tickets</b> từ <b>${escapeHtml(data.source)}</b>. Kiểm tra số liệu rồi bấm Xem trước / Xuất PDF!`, 'ok', 6000);
+  showToast(`Imported <b>${data.count} tickets</b> from <b>${escapeHtml(data.source)}</b>. Review the numbers before previewing or exporting PDF.`, 'ok', 6000);
 }
 
 async function uploadAndImportExcel(input) {
@@ -409,7 +409,7 @@ async function uploadAndImportExcel(input) {
     if (!res.ok) throw new Error(data.error || 'Import failed');
     applyImportedData(data);
   } catch (err) {
-    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+    showToast('Error: ' + escapeHtml(err.message), 'err');
   } finally {
     input.value = '';
   }
@@ -417,7 +417,7 @@ async function uploadAndImportExcel(input) {
 
 async function importExistingExcel() {
   const name = document.getElementById('existing-excel').value;
-  if (!name) { showToast('Hãy chọn một file Excel có sẵn.', 'err'); return; }
+  if (!name) { showToast('Please select an existing Excel file.', 'err'); return; }
   const fd = new FormData();
   fd.append('existing_name', name);
   try {
@@ -426,7 +426,7 @@ async function importExistingExcel() {
     if (!res.ok) throw new Error(data.error || 'Import failed');
     applyImportedData(data);
   } catch (err) {
-    showToast('Lỗi: ' + escapeHtml(err.message), 'err');
+    showToast('Error: ' + escapeHtml(err.message), 'err');
   }
 }
 
@@ -437,17 +437,17 @@ async function doPreview() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(collectPayload()),
     });
-    if (!res.ok) throw new Error('Không thể tạo bản xem trước.');
+    if (!res.ok) throw new Error('Unable to generate preview.');
     const html = await res.text();
-    openPreviewModal(html, 'Xem trước Weekly Report — ' + (document.getElementById('period').value || ''), doSave);
+    openPreviewModal(html, 'Weekly Report Preview — ' + (document.getElementById('period').value || ''), doSave);
   } catch (err) {
-    showToast('Lỗi preview: ' + escapeHtml(err.message), 'err');
+    showToast('Preview error: ' + escapeHtml(err.message), 'err');
   }
 }
 
 async function doSave() {
   const statusEl = document.getElementById('save-status');
-  statusEl.textContent = 'Đang lưu & xuất PDF...';
+  statusEl.textContent = 'Saving & exporting PDF...';
   try {
     const res = await fetch('/weekly/save', {
       method: 'POST',
@@ -459,26 +459,26 @@ async function doSave() {
     currentStem = data.stem;
     history.replaceState(null, '', data.edit_url);
     if (data.pdf_ok) {
-      statusEl.textContent = `Đã xuất ${data.stem}.pdf (${data.pages || '?'} trang)`;
-      showToast(`Đã lưu & xuất <b>${escapeHtml(data.stem)}.pdf</b> <a href="${data.pdf_url}">Tải PDF</a>`, 'ok', 8000);
+      statusEl.textContent = `Exported ${data.stem}.pdf (${data.pages || '?'} pages)`;
+      showToast(`Saved & exported <b>${escapeHtml(data.stem)}.pdf</b> <a href="${data.pdf_url}">Download PDF</a>`, 'ok', 8000);
     } else {
-      statusEl.textContent = 'Đã lưu HTML (PDF lỗi: ' + data.pdf_error + ')';
-      showToast('Đã lưu HTML nhưng xuất PDF lỗi: ' + escapeHtml(data.pdf_error), 'err', 8000);
+      statusEl.textContent = 'HTML saved (PDF failed: ' + data.pdf_error + ')';
+      showToast('HTML saved, but PDF export failed: ' + escapeHtml(data.pdf_error), 'err', 8000);
     }
   } catch (err) {
     statusEl.textContent = '';
-    showToast('Lỗi lưu: ' + escapeHtml(err.message), 'err');
+    showToast('Save error: ' + escapeHtml(err.message), 'err');
   }
 }
 
 async function runAiDraft() {
   const notes = document.getElementById('notes_raw').value.trim();
   const st = document.getElementById('ai-status');
-  if (!notes) { st.textContent = 'Nhập ghi chú trước.'; st.className = 'ai-status err'; return; }
+  if (!notes) { st.textContent = 'Enter your notes first.'; st.className = 'ai-status err'; return; }
   const btn = document.getElementById('ai-btn');
   btn.disabled = true;
   st.className = 'ai-status';
-  st.textContent = 'Đang viết lại bằng AI...';
+  st.textContent = 'Drafting with AI...';
   try {
     const res = await fetch('/api/narrative', {
       method: 'POST',
@@ -491,7 +491,7 @@ async function runAiDraft() {
       const box = document.getElementById('narr_' + k);
       if (box && v) box.value = v;
     });
-    st.textContent = 'Xong! Kiểm tra lại nội dung trước khi xuất PDF.';
+    st.textContent = 'Done! Review the text before exporting PDF.';
   } catch (err) {
     st.className = 'ai-status err';
     st.textContent = err.message;
@@ -500,7 +500,6 @@ async function runAiDraft() {
   }
 }
 
-// Init
 populateManual(INITIAL.manual_summary);
 renderTickets();
 setMode(inputMode);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,7 +17,7 @@
       <a href="/weekly/new" class="{% if nav == 'weekly' %}active{% endif %}">Weekly Report</a>
       <a href="/monthly/new" class="{% if nav == 'monthly' %}active{% endif %}">Monthly Report</a>
       <a href="/quarterly/new" class="{% if nav == 'quarterly' %}active{% endif %}">Quarterly Report</a>
-      <a href="/settings" class="{% if nav == 'settings' %}active{% endif %}">Cài đặt</a>
+      <a href="/settings" class="{% if nav == 'settings' %}active{% endif %}">Settings</a>
     </nav>
     <div class="topbar-right">Weekly · Monthly · Quarterly → PDF</div>
   </header>
@@ -31,11 +31,11 @@
   <div id="preview-modal" class="modal-backdrop" onclick="if(event.target===this) closePreviewModal()">
     <div class="modal-shell">
       <div class="modal-bar">
-        <strong id="preview-title">Xem trước bản in PDF (A4)</strong>
-        <button type="button" class="btn gold small" id="preview-export-btn" onclick="triggerPreviewExport()">Xuất PDF ngay</button>
-        <button type="button" class="btn ghost small" onclick="printPreviewFrame()">In trực tiếp</button>
-        <button type="button" class="btn ghost small" onclick="openPreviewNewTab()">Mở tab mới</button>
-        <button type="button" class="btn danger small" onclick="closePreviewModal()">Đóng (Esc)</button>
+        <strong id="preview-title">PDF Print Preview (A4)</strong>
+        <button type="button" class="btn gold small" id="preview-export-btn" onclick="triggerPreviewExport()">Export PDF</button>
+        <button type="button" class="btn ghost small" onclick="printPreviewFrame()">Print</button>
+        <button type="button" class="btn ghost small" onclick="openPreviewNewTab()">Open in new tab</button>
+        <button type="button" class="btn danger small" onclick="closePreviewModal()">Close (Esc)</button>
       </div>
       <div class="modal-body">
         <iframe id="preview-frame" class="preview-frame" title="PDF Preview"></iframe>

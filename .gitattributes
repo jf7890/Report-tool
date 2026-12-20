@@ -1,4 +1,4 @@
-# Chuẩn hóa toàn bộ text file sang LF cho Ubuntu/Linux
+# Normalize all text files to LF for Ubuntu/Linux compatibility
 * text=auto eol=lf
 
 *.sh text eol=lf

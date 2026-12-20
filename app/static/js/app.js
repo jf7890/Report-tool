@@ -30,7 +30,7 @@ function escapeHtml(str) {
 let _lastPreviewHtml = '';
 let _activeExportCallback = null;
 
-function openPreviewModal(htmlContent, title = 'Xem trước PDF (A4)', onExport = null) {
+function openPreviewModal(htmlContent, title = 'PDF Preview (A4)', onExport = null) {
   _lastPreviewHtml = htmlContent;
   _activeExportCallback = onExport;
   const modal = document.getElementById('preview-modal');

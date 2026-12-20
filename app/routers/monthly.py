@@ -274,7 +274,7 @@ def monthly_new(request: Request, month: str = ""):
 def monthly_edit(request: Request, stem: str):
     meta = storage_service.load_sidecar("monthly", storage_service.safe_stem(stem))
     if not meta:
-        return RedirectResponse("/?msg=Không+tìm+thấy+dữ+liệu+report", status_code=303)
+        return RedirectResponse("/?msg=Report+data+not+found", status_code=303)
     cfg = config.load_config()
     year = int(meta.get("year") or datetime.now().year)
     mon = int(meta.get("month") or datetime.now().month)
@@ -327,7 +327,7 @@ async def monthly_import_excel(
         selected_names = json.loads(sources_json or "[]")
         names = list(dict.fromkeys(list(selected_names) + uploaded_names))
         if not names:
-            return JSONResponse({"error": "Vui lòng chọn hoặc upload ít nhất 1 file Excel."}, status_code=400)
+            return JSONResponse({"error": "Please select or upload at least one Excel file."}, status_code=400)
 
         # Auto-detect month if not provided
         if not month_key or "-" not in month_key:
@@ -337,7 +337,7 @@ async def monthly_import_excel(
                     if r.get("created"):
                         all_dates.append(r["created"])
             if not all_dates:
-                return JSONResponse({"error": "Không tìm thấy ngày Created trong các file đã chọn."}, status_code=400)
+                return JSONResponse({"error": "No Created dates found in the selected files."}, status_code=400)
             from collections import Counter
             ym = Counter(d.strftime("%Y-%m") for d in all_dates).most_common(1)[0][0]
             month_key = ym
@@ -356,7 +356,7 @@ async def monthly_import_excel(
             "count": len(recs),
         })
     except Exception as exc:
-        return JSONResponse({"error": f"Lỗi import Excel: {exc}"}, status_code=400)
+        return JSONResponse({"error": f"Excel import error: {exc}"}, status_code=400)
 
 
 @router.post("/preview", response_class=HTMLResponse)

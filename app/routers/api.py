@@ -12,7 +12,7 @@ async def api_narrative(request: Request):
     body = await request.json()
     notes = (body.get("notes") or "").strip()
     if not notes:
-        return JSONResponse({"error": "Vui lòng nhập ghi chú trước."}, status_code=400)
+        return JSONResponse({"error": "Please enter your notes first."}, status_code=400)
     monthly = bool(body.get("monthly"))
     raw_tickets = body.get("tickets") or []
     recs = [excel_service.deserialize_ticket(t) for t in raw_tickets]

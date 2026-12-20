@@ -1,68 +1,73 @@
 # ITM Unified Report Studio
 
-Website thống nhất gộp 3 công cụ báo cáo **Weekly**, **Monthly**, và **Quarterly** từ `report_tool` và `weekly_report`.
+A unified web application combining **Weekly**, **Monthly**, and **Quarterly** IT Helpdesk reporting tools into a single platform.
 
-## Chức năng chính
+## Key Features
 
 - **Weekly Activity Report** (`/weekly/new`)
-  - Nhập số liệu thô trực tiếp (tổng ticket, giờ, Support/Onsite/Update, khách hàng, Actions) **hoặc** thêm/sửa bảng ticket chi tiết.
-  - Import file Excel theo mẫu `weekly-ticketlist` (`.xlsx`) để tự động điền số liệu & ngày kỳ báo cáo từ cột `Created`.
-  - Xem trước bản in PDF (A4) trực tiếp từ dữ liệu chưa lưu, sau đó xuất PDF theo đúng mẫu gốc đã duyệt.
+  - Enter raw summary figures directly (total tickets, hands-on hours, Support/Onsite/Update, busiest customer, Actions) **or** manage individual ticket rows.
+  - Import `weekly-ticketlist` Excel exports (`.xlsx`) to auto-populate tickets, metrics, and reporting period from the `Created` column.
+  - Live A4 PDF preview from unsaved form data, then export HTML + PDF using the approved layout.
 - **Monthly Activity Report** (`/monthly/new`)
-  - Gộp nhiều file Excel tuần (`.xlsx`), tự động lọc trùng Ticket ID và tách theo tháng `Created`.
-  - Hoặc tự nhập bảng xu hướng theo tuần (Weekly Trend) và phân loại Kind/Actions.
-  - Xem trước & xuất PDF A4 giữ nguyên layout gốc.
-- **Quarterly Performance & Development Report** (`/quarterly/new`, kèm dữ liệu Q3 2026 tại `/quarterly/q3-2026/edit`)
-  - Import file Excel quý 1–2 sheet (như `third_quarter_2026.xlsx`: `TicketExport` + `Project`) **hoặc** gộp nhiều file `weekly-ticketlist` **hoặc** nhập tay toàn bộ chỉ số, bảng theo tháng, tuần ISO, dự án hạ tầng, reflection & email.
-  - Xem trước PDF, tạo nhanh nội dung email và xuất PDF/HTML/JSON/TXT.
-- **Cài đặt** (`/settings`)
-  - Chỉnh tên kỹ thuật viên, chức vụ mặc định và mapping cột Excel nếu sau này file export đổi header.
-- **AI Narrative Draft** *(tùy chọn)*
-  - Đặt `ANTHROPIC_API_KEY` trong `.env` để bật nút viết lại ghi chú tiếng Việt thành bullet tiếng Anh.
+  - Merge multiple weekly Excel exports (`.xlsx`), automatically deduplicating by ticket `ID` and filtering by the `Created` month.
+  - Or manually edit the Weekly Trend rows, Kind counts, and Actions breakdown.
+  - Live A4 PDF preview and export matching the approved template.
+- **Quarterly Performance & Development Report** (`/quarterly/new`, saved Q3 2026 at `/quarterly/q3-2026/edit`)
+  - Import a 1–2 sheet quarterly workbook (such as `third_quarter_2026.xlsx`: `TicketExport` + `Project`), merge multiple `weekly-ticketlist` files, **or** enter all metrics manually.
+  - Manage monthly breakdowns, ISO weekly counts, infrastructure projects, reflection tables, and auto-generated email drafts.
+  - Live A4 PDF preview and export to PDF / HTML / JSON / TXT.
+- **Settings** (`/settings`)
+  - Configure default technician name, role, and Excel column header mappings.
+- **AI Narrative Draft** *(optional)*
+  - Set `ANTHROPIC_API_KEY` in `.env` to enable rewriting free-form notes into polished English report bullets.
 
-## Cấu trúc thư mục
+## Project Structure
 
 ```text
 Project-web-report/
-├── run.py                  # Launcher (tự chọn port trống nếu 8080 bận)
-├── start.ps1               # Chạy nhanh trên Windows
+├── run.py                  # Unified launcher (binds 0.0.0.0:3636 by default)
+├── deploy.sh               # Ubuntu deployment script (Python/.venv/deps/Chromium)
+├── start.ps1               # Windows launcher
+├── requirements.txt        # Python dependencies
+├── .env.example            # Environment variable template
+├── .gitattributes          # Enforces LF line endings for Ubuntu/Linux
 ├── app/
-│   ├── main.py             # FastAPI app thống nhất
-│   ├── config.py           # Đường dẫn dữ liệu & cấu hình
+│   ├── main.py             # FastAPI entry point
+│   ├── config.py           # Paths, .env loader, persisted config
 │   ├── routers/            # dashboard, weekly, monthly, quarterly, api
 │   ├── services/           # excel, metrics, narrative, pdf, storage, ai
-│   ├── renderers/          # theme + mẫu in PDF weekly / monthly / quarterly
-│   ├── templates/          # Giao diện web & template PDF quarterly
-│   └── static/             # CSS/JS giao diện + CSS in ấn quarterly
-├── data/                   # Dữ liệu copied từ 2 folder cũ (ticketlist, weekly, monthly, quarterly)
-└── legacy/                 # Lưu tham khảo các script gốc riêng lẻ
+│   ├── renderers/          # theme + weekly / monthly / quarterly PDF renderers
+│   ├── templates/          # Web UI & quarterly PDF templates
+│   └── static/             # CSS/JS assets & print stylesheets
+├── data/                   # Ticket Excel files & saved weekly/monthly/quarterly reports
+└── legacy/                 # Archived standalone scripts for reference
 ```
 
-## Cách chạy & Deploy
+## Deployment & Running
 
-### Trên Ubuntu Server (khuyên dùng)
+### Ubuntu Server (recommended)
 
 ```bash
 chmod +x deploy.sh
 
-# Kiểm tra Python >= 3.10, tạo .venv, cài thư viện thiếu, kiểm tra Chromium và chạy foreground
+# Check Python >= 3.10, create .venv, install missing packages, check Chromium, and run in foreground
 ./deploy.sh
 
-# Hoặc chạy nền (nohup, lưu log ở .run/app.log)
+# Run in background (nohup, logs written to .run/app.log)
 ./deploy.sh --bg
 
-# Các lệnh hữu ích khác
-./deploy.sh --check       # Chỉ kiểm tra môi trường & thư viện
-./deploy.sh --status      # Kiểm tra trạng thái + /health
-./deploy.sh --stop        # Dừng server chạy nền
-./deploy.sh --systemd     # Tạo file service systemd để tự chạy khi boot
+# Management commands
+./deploy.sh --check       # Check environment and dependencies only
+./deploy.sh --status      # Check background process status & /health
+./deploy.sh --stop        # Stop background process
+./deploy.sh --systemd     # Generate a systemd service unit file
 ```
 
-### Cấu hình IP / Port (`.env`)
+### Configuring IP & Port (`.env`)
 
-Mặc định web bind ở **`0.0.0.0:3636`**.
+By default, the server binds to **`0.0.0.0:3636`**.
 
-> Lưu ý: **`.venv`** chỉ chứa Python & thư viện đã cài, **không dùng để lưu cấu hình port**. Để đổi port/IP, chỉnh trong file **`.env`** (script `deploy.sh` tự copy từ `.env.example` nếu chưa có):
+> Note: **`.venv`** stores only Python and installed libraries — it should not be used to store port settings. Configure `HOST` and `PORT` in **`.env`** (`deploy.sh` creates `.env` from `.env.example` automatically if missing):
 
 ```env
 HOST=0.0.0.0
@@ -70,20 +75,20 @@ PORT=3636
 DATA_DIR=./data
 ```
 
-Hoặc truyền trực tiếp qua biến môi trường / tham số CLI:
+You can also override via environment variables or CLI flags:
 ```bash
 PORT=4000 ./deploy.sh
 python run.py --host 0.0.0.0 --port 4000
 ```
 
-### Trên Windows
+### Windows
 
 ```powershell
 python run.py
-# hoặc
+# or
 .\start.ps1
 ```
 
-Mở trình duyệt tại `http://<IP-server>:3636` (hoặc `http://127.0.0.1:3636` trên máy local).
+Open `http://<server-ip>:3636` (or `http://127.0.0.1:3636` locally).
 
-> Xuất PDF tự động dùng Google Chrome / Microsoft Edge / Chromium cài sẵn trên máy, hoặc Playwright Chromium do `deploy.sh` tự cài.
+> PDF export automatically uses system Chrome / Chromium / Edge when available, or Playwright Chromium installed by `deploy.sh`.

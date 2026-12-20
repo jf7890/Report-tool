@@ -116,8 +116,8 @@ def html_to_pdf(html_path: str | Path, pdf_path: str | Path) -> tuple[Path, int 
     if _render_playwright(html_path, pdf_path):
         return pdf_path, _count_pages(pdf_path)
     raise PdfError(
-        "Không tìm thấy trình duyệt xuất PDF. Cài Chrome/Edge hoặc chạy "
-        "`python -m playwright install chromium`, hoặc đặt biến môi trường CHROME_PATH."
+        "No PDF renderer found. Install Chrome/Edge or run "
+        "`python -m playwright install chromium`, or set the CHROME_PATH environment variable."
     )
 
 

@@ -450,7 +450,7 @@ def load_quarterly_workbook_bytes(content: bytes, source_name: str, columns: dic
 
         main_rows_raw = list(wb[main_name].iter_rows(values_only=True))
         if not main_rows_raw:
-            raise ValueError("File Excel không có dữ liệu.")
+            raise ValueError("The Excel workbook contains no data.")
         main_headers = [str(h).strip() if h is not None else "" for h in main_rows_raw[0]]
         main_rows = [
             (n, dict(zip(main_headers, vals)))

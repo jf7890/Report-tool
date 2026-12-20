@@ -1,31 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Cài đặt — ITM Report Studio{% endblock %}
+{% block title %}Settings — ITM Report Studio{% endblock %}
 {% block content %}
 
 <div class="editor-head">
   <div>
-    <h1>Cài đặt mặc định</h1>
-    <div class="sub">Cấu hình thông tin người báo cáo và mapping cột file Excel mẫu.</div>
+    <h1>Default Settings</h1>
+    <div class="sub">Configure default report identity and Excel column header mappings.</div>
   </div>
 </div>
 
 <form action="/settings" method="post">
   <div class="panel">
-    <h2>Thông tin mặc định</h2>
+    <h2>Default Author Info</h2>
     <div class="row">
       <div class="field">
-        <label for="technician">Tên kỹ thuật viên</label>
+        <label for="technician">Technician Name</label>
         <input type="text" id="technician" name="technician" value="{{ cfg.technician }}">
       </div>
       <div class="field">
-        <label for="role">Chức vụ / Role</label>
+        <label for="role">Role / Position</label>
         <input type="text" id="role" name="role" value="{{ cfg.role }}">
       </div>
     </div>
   </div>
 
   <div class="panel">
-    <h2>Mapping cột Excel <span class="hint">dùng khi file export đổi tên tiêu đề cột ở dòng 1</span></h2>
+    <h2>Excel Column Mapping <span class="hint">update if row 1 header names change in your ticket export</span></h2>
     <div class="row">
       {% for key, default_val in defaults.items() %}
       <div class="field" style="flex:0 0 calc(33.33% - 10px);min-width:190px">
@@ -35,22 +35,22 @@
       {% endfor %}
     </div>
     <div class="mt-3">
-      <button type="submit" class="btn">Lưu cài đặt</button>
-      <a href="/" class="btn ghost">Quay lại Dashboard</a>
+      <button type="submit" class="btn">Save Settings</button>
+      <a href="/" class="btn ghost">Back to Dashboard</a>
     </div>
   </div>
 </form>
 
 <div class="panel">
-  <h2>Thông tin hệ thống</h2>
-  <p><strong>Thư mục dữ liệu (DATA_DIR):</strong> <code>{{ data_dir }}</code></p>
-  <p><strong>Trình duyệt xuất PDF:</strong> {% if browser %}<code>{{ browser }}</code>{% else %}<span class="pill warn">Chưa tìm thấy — hãy cài Chrome/Edge hoặc Playwright Chromium</span>{% endif %}</p>
-  <p><strong>AI Draft (Claude):</strong> {% if ai %}<span class="pill ok">Bật</span> ({{ model }}){% else %}<span class="pill">Tắt</span> — đặt biến môi trường <code>ANTHROPIC_API_KEY</code> nếu muốn dùng nút dịch ghi chú tiếng Việt → tiếng Anh.{% endif %}</p>
+  <h2>System Info</h2>
+  <p><strong>Data Directory (DATA_DIR):</strong> <code>{{ data_dir }}</code></p>
+  <p><strong>PDF Renderer:</strong> {% if browser %}<code>{{ browser }}</code>{% else %}<span class="pill warn">Not found — install Chrome/Chromium or Playwright Chromium</span>{% endif %}</p>
+  <p><strong>AI Draft (Claude):</strong> {% if ai %}<span class="pill ok">Enabled</span> ({{ model }}){% else %}<span class="pill">Disabled</span> — set <code>ANTHROPIC_API_KEY</code> in <code>.env</code> to enable AI note rewriting.{% endif %}</p>
 </div>
 
 {% if headers %}
 <div class="panel">
-  <h2>Tiêu đề cột phát hiện trong các file Excel mẫu</h2>
+  <h2>Headers Detected in Sample Excel Files</h2>
   {% for fname, cols in headers.items() %}
   <div class="mb-2">
     <strong>{{ fname }}:</strong>

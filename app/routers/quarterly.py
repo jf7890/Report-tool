@@ -319,7 +319,7 @@ def quarterly_edit(request: Request, stem: str):
     safe = storage_service.safe_stem(stem)
     raw = storage_service.load_sidecar("quarterly", safe)
     if not raw:
-        return RedirectResponse("/?msg=Không+tìm+thấy+dữ+liệu+báo+cáo+quý", status_code=303)
+        return RedirectResponse("/?msg=Quarterly+report+data+not+found", status_code=303)
     state = _normalize_loaded_state(safe, raw)
     return _render_form(request, state)
 
@@ -349,7 +349,7 @@ async def quarterly_import_excel(
             selected_names = json.loads(sources_json or "[]")
             names = list(dict.fromkeys(list(selected_names) + uploaded_names))
             if not names:
-                return JSONResponse({"error": "Vui lòng chọn hoặc upload ít nhất 1 file weekly-ticketlist."}, status_code=400)
+                return JSONResponse({"error": "Please select or upload at least one weekly-ticketlist file."}, status_code=400)
             all_recs = []
             for n in names:
                 all_recs.extend(read_ticket_cached(n))
@@ -366,11 +366,11 @@ async def quarterly_import_excel(
         # Single quarterly workbook (1 or 2 sheets: TicketExport + Project)
         valid_files = [f for f in (files or []) if f and f.filename]
         if not valid_files:
-            return JSONResponse({"error": "Vui lòng chọn file Excel báo cáo quý."}, status_code=400)
+            return JSONResponse({"error": "Please select a quarterly Excel workbook."}, status_code=400)
         f = valid_files[0]
         name = Path(f.filename).name
         if not name.lower().endswith((".xlsx", ".xlsm")):
-            return JSONResponse({"error": "Chỉ chấp nhận file Excel (.xlsx, .xlsm)."}, status_code=400)
+            return JSONResponse({"error": "Only Excel files (.xlsx, .xlsm) are accepted."}, status_code=400)
         content = await f.read()
         source = excel_service.load_quarterly_workbook_bytes(content, name, cfg["columns"])
         # Prepare editable project entries from imported source projects
@@ -405,7 +405,7 @@ async def quarterly_import_excel(
             "reconciled": len(source.get("reconciliation") or []),
         })
     except Exception as exc:
-        return JSONResponse({"error": f"Lỗi đọc Excel: {exc}"}, status_code=400)
+        return JSONResponse({"error": f"Excel read error: {exc}"}, status_code=400)
 
 
 @router.post("/preview", response_class=HTMLResponse)

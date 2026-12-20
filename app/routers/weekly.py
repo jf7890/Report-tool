@@ -169,7 +169,7 @@ def weekly_new(request: Request, src: str = ""):
 def weekly_edit(request: Request, stem: str):
     meta = storage_service.load_sidecar("weekly", storage_service.safe_stem(stem))
     if not meta:
-        return RedirectResponse("/?msg=Không+tìm+thấy+dữ+liệu+report", status_code=303)
+        return RedirectResponse("/?msg=Report+data+not+found", status_code=303)
     cfg = config.load_config()
     state = _default_weekly_state(cfg)
     recs: list[dict] = []
@@ -207,7 +207,7 @@ async def weekly_import_excel(file: UploadFile = File(None), existing_name: str 
         if file is not None and file.filename:
             name = Path(file.filename).name
             if not name.lower().endswith((".xlsx", ".xlsm")):
-                return JSONResponse({"error": "Chỉ chấp nhận file Excel (.xlsx, .xlsm)."}, status_code=400)
+                return JSONResponse({"error": "Only Excel files (.xlsx, .xlsm) are accepted."}, status_code=400)
             content = await file.read()
             config.ensure_dirs()
             (config.TICKET_DIR / name).write_bytes(content)
@@ -218,7 +218,7 @@ async def weekly_import_excel(file: UploadFile = File(None), existing_name: str 
             recs = read_ticket_cached(existing_name)
             source_name = existing_name
         else:
-            return JSONResponse({"error": "Vui lòng chọn file Excel."}, status_code=400)
+            return JSONResponse({"error": "Please select an Excel file."}, status_code=400)
 
         start, end = excel_service.date_range(recs)
         sorted_recs = sorted(recs, key=lambda x: x["created"] or datetime.min)
@@ -232,7 +232,7 @@ async def weekly_import_excel(file: UploadFile = File(None), existing_name: str 
             "count": len(sorted_recs),
         })
     except Exception as exc:
-        return JSONResponse({"error": f"Lỗi đọc Excel: {exc}"}, status_code=400)
+        return JSONResponse({"error": f"Excel read error: {exc}"}, status_code=400)
 
 
 @router.post("/preview", response_class=HTMLResponse)

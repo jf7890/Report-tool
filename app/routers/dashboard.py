@@ -54,13 +54,13 @@ async def upload_ticket(file: UploadFile = File(...), go: str = Form("weekly")):
     config.ensure_dirs()
     name = Path(file.filename or "").name
     if not name.lower().endswith((".xlsx", ".xlsm")):
-        return RedirectResponse("/?msg=Chỉ+chấp+nhận+file+.xlsx", status_code=303)
+        return RedirectResponse("/?msg=Only+.xlsx+files+are+accepted", status_code=303)
     target = config.TICKET_DIR / name
     with target.open("wb") as fh:
         shutil.copyfileobj(file.file, fh)
     clear_ticket_cache()
     if go == "stay":
-        return RedirectResponse(f"/?msg=Đã+upload+{name}", status_code=303)
+        return RedirectResponse(f"/?msg=Uploaded+{name}", status_code=303)
     if go == "quarterly":
         return RedirectResponse(f"/quarterly/new?src={name}", status_code=303)
     return RedirectResponse(f"/weekly/new?src={name}", status_code=303)
@@ -72,14 +72,14 @@ def ticket_delete(name: str = Form(...)):
     if path.exists():
         path.unlink()
     clear_ticket_cache()
-    return RedirectResponse("/?msg=Đã+xóa+file+ticket", status_code=303)
+    return RedirectResponse("/?msg=Ticket+file+deleted", status_code=303)
 
 
 @router.post("/report/delete")
 def report_delete(kind: str = Form(...), stem: str = Form(...)):
     if kind in ("weekly", "monthly", "quarterly"):
         storage_service.delete_report(kind, storage_service.safe_stem(stem))
-    return RedirectResponse("/?msg=Đã+xóa+report", status_code=303)
+    return RedirectResponse("/?msg=Report+deleted", status_code=303)
 
 
 @router.get("/preview-saved/{kind}/{stem}", response_class=HTMLResponse)
@@ -94,7 +94,7 @@ def preview_saved(kind: str, stem: str):
         if meta:
             return HTMLResponse(quarterly_renderer.report_html(meta))
     if not p.exists():
-        return HTMLResponse("<p>Không tìm thấy file xem trước.</p>", status_code=404)
+        return HTMLResponse("<p>Preview file not found.</p>", status_code=404)
     return HTMLResponse(p.read_text(encoding="utf-8"))
 
 
@@ -157,4 +157,4 @@ async def settings_save(request: Request):
     }
     config.save_config(cfg)
     clear_ticket_cache()
-    return RedirectResponse("/settings?msg=Đã+lưu+cài+đặt", status_code=303)
+    return RedirectResponse("/settings?msg=Settings+saved", status_code=303)

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Deploy script cho Ubuntu Server — ITM Unified Report Studio
-# Chức năng:
-#   1. Kiểm tra Python 3 (>= 3.10) và module venv
-#   2. Tạo / kiểm tra môi trường ảo .venv
-#   3. Kiểm tra các thư viện trong requirements.txt và tự cài thư viện còn thiếu
-#   4. Kiểm tra trình duyệt xuất PDF (Chrome/Chromium hoặc Playwright Chromium)
-#   5. Tạo file .env (nếu chưa có) và chạy web tại HOST:PORT (mặc định 0.0.0.0:3636)
+# Ubuntu Server Deploy Script — ITM Unified Report Studio
+# Steps:
+#   1. Check Python 3 (>= 3.10) and the venv module
+#   2. Create or verify the .venv virtual environment
+#   3. Check packages in requirements.txt and install any missing ones
+#   4. Check PDF renderer (Chrome/Chromium or Playwright Chromium)
+#   5. Create .env (if missing) and start the web app on HOST:PORT (default 0.0.0.0:3636)
 #
-# Cách dùng:
+# Usage:
 #   chmod +x deploy.sh
-#   ./deploy.sh                  # Kiểm tra/cài đặt & chạy foreground
-#   ./deploy.sh --bg             # Kiểm tra/cài đặt & chạy nền (nohup)
-#   ./deploy.sh --check          # Chỉ kiểm tra môi trường & thư viện
-#   ./deploy.sh --stop           # Dừng tiến trình chạy nền
-#   ./deploy.sh --status         # Kiểm tra trạng thái & health check
-#   ./deploy.sh --systemd        # Tạo file cấu hình systemd service
-#   ./deploy.sh --skip-browser   # Bỏ qua bước tự cài Playwright Chromium
+#   ./deploy.sh                  # Check/install and run in foreground
+#   ./deploy.sh --bg             # Check/install and run in background (nohup)
+#   ./deploy.sh --check          # Check environment and dependencies only
+#   ./deploy.sh --stop           # Stop the background process
+#   ./deploy.sh --status         # Show process status and run health check
+#   ./deploy.sh --systemd        # Generate a systemd service unit file
+#   ./deploy.sh --skip-browser   # Skip automatic Playwright Chromium install
 
 set -euo pipefail
 
@@ -48,7 +48,7 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
-      echo "[ERROR] Tham số không hợp lệ: $arg (dùng --help để xem hướng dẫn)" >&2
+      echo "[ERROR] Invalid argument: $arg (use --help for usage)" >&2
       exit 1
       ;;
   esac
@@ -82,7 +82,7 @@ ensure_env_file() {
   if [[ ! -f "$ENV_FILE" ]]; then
     if [[ -f "$ENV_EXAMPLE" ]]; then
       cp "$ENV_EXAMPLE" "$ENV_FILE"
-      ok "Đã tạo file .env từ .env.example (bạn có thể sửa PORT/HOST trong .env)."
+      ok "Created .env from .env.example (edit HOST/PORT in .env if needed)."
     else
       cat > "$ENV_FILE" <<EOF
 HOST=0.0.0.0
@@ -92,10 +92,10 @@ CHROME_PATH=
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-sonnet-4-20250514
 EOF
-      ok "Đã tạo file .env mặc định (HOST=0.0.0.0, PORT=3636)."
+      ok "Created default .env (HOST=0.0.0.0, PORT=3636)."
     fi
   else
-    ok "Đã tìm thấy file .env."
+    ok "Found existing .env file."
   fi
   load_env
 }
@@ -105,19 +105,48 @@ stop_bg() {
     local pid
     pid="$(cat "$PID_FILE")"
     if kill -0 "$pid" 2>/dev/null; then
-      log "Đang dừng tiến trình PID $pid..."
+      log "Stopping process PID $pid..."
       kill "$pid" || true
       sleep 1
       if kill -0 "$pid" 2>/dev/null; then
         kill -9 "$pid" || true
       fi
-      ok "Đã dừng server."
+      ok "Server stopped."
     else
-      warn "PID $pid không còn chạy."
+      warn "PID $pid is no longer running."
     fi
     rm -f "$PID_FILE"
   else
-    warn "Không tìm thấy PID file ($PID_FILE)."
+    warn "No PID file found ($PID_FILE)."
+  fi
+}
+
+detect_lan_ips() {
+  local ips=""
+  if command -v hostname >/dev/null 2>&1; then
+    ips="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | grep -v '^127\.' || true)"
+  fi
+  if [[ -z "$ips" ]] && command -v ip >/dev/null 2>&1; then
+    ips="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' || true)"
+  fi
+  echo "$ips"
+}
+
+print_access_urls() {
+  log "Bind address: ${HOST}:${PORT}"
+  if [[ "$HOST" == "0.0.0.0" || "$HOST" == "::" ]]; then
+    ok "Local URL:   http://127.0.0.1:${PORT}"
+    local ips
+    ips="$(detect_lan_ips)"
+    if [[ -n "$ips" ]]; then
+      while IFS= read -r ip; do
+        [[ -n "$ip" ]] && ok "Network URL: http://${ip}:${PORT}"
+      done <<< "$ips"
+    else
+      warn "Could not detect LAN IP — check with: hostname -I"
+    fi
+  else
+    ok "Access URL:  http://${HOST}:${PORT}"
   fi
 }
 
@@ -128,13 +157,14 @@ status_bg() {
     local pid
     pid="$(cat "$PID_FILE")"
     if kill -0 "$pid" 2>/dev/null; then
-      ok "Server đang chạy nền (PID: $pid) tại http://$HOST:$PORT"
+      ok "Server is running in background (PID: $pid)"
+      print_access_urls
       running=1
     else
-      warn "PID file tồn tại nhưng tiến trình $pid đã dừng."
+      warn "PID file exists, but process $pid has stopped."
     fi
   else
-    warn "Không có PID file chạy nền."
+    warn "No background PID file found."
   fi
   local check_host="$HOST"
   [[ "$check_host" == "0.0.0.0" ]] && check_host="127.0.0.1"
@@ -157,7 +187,7 @@ check_python() {
   done
 
   if [[ -z "$py_cmd" ]]; then
-    err "Không tìm thấy Python 3. Hãy cài bằng lệnh:"
+    err "Python 3 not found. Install it with:"
     echo "    sudo apt update && sudo apt install -y python3 python3-venv python3-pip"
     exit 1
   fi
@@ -168,14 +198,14 @@ check_python() {
   minor="$("$py_cmd" -c 'import sys; print(sys.version_info.minor)')"
 
   if (( major < MIN_PY_MAJOR || (major == MIN_PY_MAJOR && minor < MIN_PY_MINOR) )); then
-    err "Python hiện tại là $ver (cần >= ${MIN_PY_MAJOR}.${MIN_PY_MINOR})."
-    echo "    Hãy nâng cấp Python trên Ubuntu trước khi deploy."
+    err "Detected Python $ver (requires >= ${MIN_PY_MAJOR}.${MIN_PY_MINOR})."
+    echo "    Please upgrade Python on this Ubuntu server before deploying."
     exit 1
   fi
   ok "Python version: $ver ($py_cmd)"
 
   if ! "$py_cmd" -m venv --help >/dev/null 2>&1; then
-    err "Thiếu module python3-venv. Hãy cài bằng lệnh:"
+    err "python3-venv module is missing. Install it with:"
     echo "    sudo apt update && sudo apt install -y python3-venv python3-pip"
     exit 1
   fi
@@ -184,29 +214,28 @@ check_python() {
 
 ensure_venv() {
   if [[ ! -d "$VENV_DIR" || ! -x "$VENV_DIR/bin/python" ]]; then
-    log "Chưa có .venv — đang tạo tại $VENV_DIR..."
+    log "Creating virtual environment at $VENV_DIR..."
     "$PY_BIN" -m venv "$VENV_DIR"
-    ok "Đã tạo môi trường ảo .venv."
+    ok "Virtual environment .venv created."
   else
-    ok "Đã tìm thấy .venv tại $VENV_DIR"
+    ok "Found existing virtual environment at $VENV_DIR"
   fi
   VENV_PY="$VENV_DIR/bin/python"
   VENV_PIP="$VENV_DIR/bin/pip"
 
-  # Ensure pip works inside venv
   if ! "$VENV_PY" -m pip --version >/dev/null 2>&1; then
-    log "Đang bootstrap pip trong .venv..."
+    log "Bootstrapping pip inside .venv..."
     "$VENV_PY" -m ensurepip --upgrade
   fi
 }
 
 check_and_install_deps() {
   if [[ ! -f "$REQ_FILE" ]]; then
-    err "Không tìm thấy $REQ_FILE"
+    err "Missing $REQ_FILE"
     exit 1
   fi
 
-  log "Đang kiểm tra các thư viện trong requirements.txt..."
+  log "Checking packages listed in requirements.txt..."
   local missing
   missing="$("$VENV_PY" - "$REQ_FILE" <<'PY'
 import importlib.metadata as md
@@ -232,25 +261,25 @@ PY
 )"
 
   if [[ -z "$missing" ]]; then
-    ok "Tất cả thư viện trong requirements.txt đều đã được cài trong .venv."
+    ok "All packages in requirements.txt are already installed in .venv."
   else
-    warn "Phát hiện thư viện còn thiếu:"
+    warn "Missing packages detected:"
     echo "$missing" | sed 's/^/    - /'
-    log "Đang nâng cấp pip và cài thư viện thiếu từ requirements.txt..."
+    log "Upgrading pip and installing missing packages from requirements.txt..."
     "$VENV_PIP" install --upgrade pip wheel
     "$VENV_PIP" install -r "$REQ_FILE"
-    ok "Đã cài đặt đầy đủ thư viện!"
+    ok "All required packages installed successfully!"
   fi
 }
 
 check_browser() {
   if [[ -n "${CHROME_PATH:-}" && -x "${CHROME_PATH}" ]]; then
-    ok "Trình xuất PDF (CHROME_PATH): $CHROME_PATH"
+    ok "PDF renderer (CHROME_PATH): $CHROME_PATH"
     return 0
   fi
   for bin in chromium chromium-browser google-chrome chrome; do
     if command -v "$bin" >/dev/null 2>&1; then
-      ok "Trình xuất PDF hệ thống: $(command -v "$bin")"
+      ok "System PDF renderer: $(command -v "$bin")"
       return 0
     fi
   done
@@ -262,21 +291,21 @@ with sync_playwright() as p:
     exe = Path(p.chromium.executable_path)
     raise SystemExit(0 if exe.exists() else 1)
 " >/dev/null 2>&1; then
-    ok "Trình xuất PDF: Playwright Chromium đã sẵn sàng."
+    ok "PDF renderer: Playwright Chromium is ready."
     return 0
   fi
 
   if [[ "$SKIP_BROWSER" -eq 1 ]]; then
-    warn "Chưa có Chrome/Chromium (đã bỏ qua do --skip-browser). Xuất PDF có thể lỗi nếu chưa cài trình duyệt."
+    warn "No Chrome/Chromium found (skipped via --skip-browser). PDF export may fail until a browser is installed."
     return 0
   fi
 
-  log "Chưa tìm thấy Chrome/Chromium — đang cài Playwright Chromium..."
+  log "No Chrome/Chromium found — installing Playwright Chromium..."
   if "$VENV_PY" -m playwright install chromium; then
-    ok "Đã cài Playwright Chromium."
-    warn "Nếu xuất PDF báo thiếu lib hệ thống (.so), chạy: sudo $VENV_PY -m playwright install-deps chromium"
+    ok "Playwright Chromium installed."
+    warn "If PDF export reports missing system libraries (.so), run: sudo $VENV_PY -m playwright install-deps chromium"
   else
-    warn "Không thể tự cài Playwright Chromium. Bạn có thể cài Chrome/Chromium trên Ubuntu hoặc chạy:"
+    warn "Could not auto-install Playwright Chromium. You can install Chromium manually:"
     echo "    sudo apt update && sudo apt install -y chromium-browser"
   fi
 }
@@ -289,7 +318,7 @@ from app import config
 config.ensure_dirs()
 print('DATA_DIR:', config.DATA_DIR)
 "
-  ok "Thư mục dữ liệu đã sẵn sàng."
+  ok "Data directories are ready."
 }
 
 generate_systemd() {
@@ -316,9 +345,9 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
-  ok "Đã tạo file mẫu systemd: $tmp_svc"
+  ok "Generated systemd unit file: $tmp_svc"
   echo
-  echo "Để kích hoạt chạy cùng Ubuntu, chạy các lệnh sau:"
+  echo "To enable and start on boot, run:"
   echo "  sudo cp '$tmp_svc' '$svc_file'"
   echo "  sudo systemctl daemon-reload"
   echo "  sudo systemctl enable --now ${svc_name}"
@@ -347,7 +376,7 @@ check_browser
 ensure_data_dirs
 
 if [[ "$MODE" == "check" ]]; then
-  ok "Hoàn tất kiểm tra môi trường! Cấu hình hiện tại: HOST=$HOST, PORT=$PORT, DATA_DIR=$DATA_DIR"
+  ok "Environment check complete! Config: HOST=$HOST, PORT=$PORT, DATA_DIR=$DATA_DIR"
   exit 0
 fi
 
@@ -359,25 +388,27 @@ fi
 if [[ "$MODE" == "bg" ]]; then
   mkdir -p "$RUN_DIR"
   if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    log "Server cũ đang chạy, dừng trước khi khởi động lại..."
+    log "Existing server is running — stopping before restart..."
     stop_bg
   fi
-  log "Đang khởi động server nền tại http://${HOST}:${PORT} ..."
+  log "Starting server in background (bind ${HOST}:${PORT}) ..."
   nohup "$VENV_PY" "$PROJECT_DIR/run.py" > "$LOG_FILE" 2>&1 &
   NEW_PID=$!
   echo "$NEW_PID" > "$PID_FILE"
   sleep 2
   if kill -0 "$NEW_PID" 2>/dev/null; then
-    ok "Server đang chạy nền (PID: $NEW_PID) tại http://${HOST}:${PORT}"
-    log "Xem log: tail -f '$LOG_FILE'"
-    log "Dừng server: ./deploy.sh --stop"
+    ok "Server running in background (PID: $NEW_PID)"
+    print_access_urls
+    log "Tail logs: tail -f '$LOG_FILE'"
+    log "Stop server: ./deploy.sh --stop"
   else
-    err "Server khởi động thất bại. Xem log tại $LOG_FILE:"
+    err "Server failed to start. Check log at $LOG_FILE:"
     cat "$LOG_FILE" >&2 || true
     exit 1
   fi
   exit 0
 fi
 
-log "Đang khởi động server (foreground) tại http://${HOST}:${PORT} ..."
+log "Starting server in foreground (bind ${HOST}:${PORT}) ..."
+print_access_urls
 exec "$VENV_PY" "$PROJECT_DIR/run.py"

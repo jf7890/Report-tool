@@ -11,6 +11,6 @@ services:
     ports:
       - "${PORT:-3636}:${PORT:-3636}"
     volumes:
-      # Trên server Ubuntu có thể trỏ sang share thật, vd: /srv/itm/report-data:/data
+      # On an Ubuntu server, point the left side at your persistent share, e.g. /srv/itm/report-data:/data
       - ./data:/data
     restart: unless-stopped
